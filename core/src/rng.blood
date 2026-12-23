@@ -1,0 +1,47 @@
+namespace heckswarm
+
+@derive(Copy)
+pub struct Rng {
+    pub state: u32
+}
+
+pub fn rng_new(seed: u32) -> Rng {
+    let s = if seed == 0 { 0x6D2B79F5u32 } else { seed }
+    Rng { state: s }
+}
+
+@overflow(wrap)
+pub fn rng_next_u32(mut r: Rng) -> u32 {
+    let x = r.state
+    x = x ^ (x << 13)
+    x = x ^ (x >> 17)
+    x = x ^ (x << 5)
+    r.state = x
+    x
+}
+
+pub fn rng_f32(mut r: Rng) -> f32 {
+    let v = rng_next_u32(mut r) >> 8
+    v.to_f32() * (1.0 / 16777216.0)
+}
+
+pub fn rng_range(mut r: Rng, lo: f32, hi: f32) -> f32 {
+    lo + (hi - lo) * rng_f32(mut r)
+}
+
+pub fn rng_u64(mut r: Rng, bound: u64) -> u64 {
+    if bound == 0 { return 0 }
+    rng_next_u32(mut r).to_u64() % bound
+}
+
+pub fn clamp_f32(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+pub fn abs_f32(v: f32) -> f32 {
+    if v < 0.0 { -v } else { v }
+}
+
+pub fn clamp_u8_i32(v: i32) -> u8 {
+    if v <= 0 { 0 } else if v >= 255 { 255 } else { v.to_u8() }
+}

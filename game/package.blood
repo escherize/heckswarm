@@ -1,0 +1,8 @@
+Package {
+    name: "heckswarm"
+    entry: "heckswarm.main"
+    deps: [
+        Dep { name: "heckswarm_core" }
+        Dep { name: "raylib", allow_ffi: true }
+    ]
+}

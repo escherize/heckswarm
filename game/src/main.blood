@@ -1,0 +1,144 @@
+namespace heckswarm
+
+priv fn dispatch_sfx(bank: SfxBank, ev: SfxEvents, mut rng: Rng) needs { raylib.Backend } {
+    if ev.explosion {
+        play_sfx(bank, bank.explosion, 0.55, rng_range(mut rng, 0.85, 1.15))
+    } else if ev.rocket {
+        play_sfx(bank, bank.rocket, 0.36, rng_range(mut rng, 0.92, 1.12))
+    }
+    if ev.shotgun {
+        play_sfx(bank, bank.shotgun, 0.58, rng_range(mut rng, 0.92, 1.08))
+    }
+    if ev.bfg {
+        play_sfx(bank, bank.bfg, 0.62, 1.0)
+    }
+    if ev.gib {
+        play_sfx(bank, bank.gib, 0.22, rng_range(mut rng, 0.78, 1.32))
+    }
+    if ev.xp {
+        play_sfx(bank, bank.xp, 0.20, rng_range(mut rng, 0.95, 1.25))
+    }
+    if ev.level_up {
+        play_sfx(bank, bank.level_up, 0.72, 1.0)
+    }
+    if ev.hurt {
+        play_sfx(bank, bank.hurt, 0.68, rng_range(mut rng, 0.90, 1.08))
+    }
+    if ev.dash {
+        play_sfx(bank, bank.dash, 0.45, 1.05)
+    }
+}
+
+priv fn poll_draft_click(sw: i32, sh: i32, mx: f32, my: f32, clicked: bool) -> i32 {
+    if !clicked { return -1 }
+    let cx = sw / 2
+    let cy = sh / 2 - 30
+    let card_w: i32 = 290
+    let card_h: i32 = 175
+    let gap: i32 = 24
+    let start_x = cx - (card_w * 3 + gap * 2) / 2
+    let y = cy - 68
+    for idx in 0i32..3i32 {
+        let x = start_x + idx * (card_w + gap)
+        if mx >= x.to_f32() && mx <= (x + card_w).to_f32() && my >= y.to_f32() && my <= (y + card_h).to_f32() {
+            return idx
+        }
+    }
+    -1
+}
+
+pub fn main() {
+    provide { raylib.Backend } {
+        raylib.init_window(1280, 820, "HECKSWARM // 100x DOOM Vampire Survivors in Blood + Raylib")
+        defer raylib.close_window()
+        raylib.set_target_fps(120)
+
+        let sfx = init_sfx_bank()
+        defer raylib.close_audio()
+
+        let atlas_pixels = build_doom_atlas()
+        let atlas_tex = raylib.upload_rgba_texture(atlas_pixels.view_of(), ATLAS_SIZE, ATLAS_SIZE)
+        defer raylib.unload_texture(atlas_tex)
+
+        let world = create_world(0xD0066642)
+        let bufs = create_render_bufs()
+        let sfx_rng = rng_new(0x5F123456)
+
+        while !raylib.window_should_close() {
+            let dt = raylib.get_frame_time()
+            let sw = raylib.get_screen_width()
+            let sh = raylib.get_screen_height()
+            let fps = raylib.get_fps()
+            let mx = raylib.get_mouse_x()
+            let my = raylib.get_mouse_y()
+
+            if raylib.is_key_pressed(raylib.KEY_M) {
+                sfx.muted = !sfx.muted
+            }
+
+            if world.phase == PHASE_TITLE {
+                if raylib.is_key_pressed(raylib.KEY_ENTER)
+                    || raylib.is_key_pressed(raylib.KEY_SPACE)
+                    || raylib.is_mouse_pressed(raylib.MOUSE_LEFT)
+                {
+                    start_new_run(mut world)
+                }
+            } else if world.phase == PHASE_DEAD {
+                if raylib.is_key_pressed(raylib.KEY_ENTER) || raylib.is_key_pressed(raylib.KEY_R) {
+                    start_new_run(mut world)
+                }
+            } else if world.phase == PHASE_PAUSED {
+                if raylib.is_key_pressed(raylib.KEY_ESCAPE) || raylib.is_key_pressed(raylib.KEY_P) {
+                    world.phase = PHASE_PLAYING
+                } else if raylib.is_key_pressed(raylib.KEY_R) {
+                    start_new_run(mut world)
+                }
+            } else {
+                if world.phase == PHASE_PLAYING
+                    && (raylib.is_key_pressed(raylib.KEY_ESCAPE) || raylib.is_key_pressed(raylib.KEY_P))
+                {
+                    world.phase = PHASE_PAUSED
+                } else {
+                    let move_x: f32 = 0.0
+                    let move_y: f32 = 0.0
+                    if raylib.is_key_down(raylib.KEY_A) || raylib.is_key_down(raylib.KEY_LEFT) { move_x -= 1.0 }
+                    if raylib.is_key_down(raylib.KEY_D) || raylib.is_key_down(raylib.KEY_RIGHT) { move_x += 1.0 }
+                    if raylib.is_key_down(raylib.KEY_W) || raylib.is_key_down(raylib.KEY_UP) { move_y -= 1.0 }
+                    if raylib.is_key_down(raylib.KEY_S) || raylib.is_key_down(raylib.KEY_DOWN) { move_y += 1.0 }
+
+                    // Convert screen mouse to world coordinates matching camera zoom
+                    let zoom: f32 = 0.88
+                    let off_x = sw.to_f32() * 0.5
+                    let off_y = (sh - 94).to_f32() * 0.5
+                    let aim_wx = (mx - off_x) / zoom + world.cam_x
+                    let aim_wy = (my - off_y) / zoom + world.cam_y
+
+                    let pick: i32 = -1
+                    if world.phase == PHASE_LEVELUP {
+                        if raylib.is_key_pressed(raylib.KEY_ONE) { pick = 0 }
+                        else if raylib.is_key_pressed(raylib.KEY_TWO) { pick = 1 }
+                        else if raylib.is_key_pressed(raylib.KEY_THREE) { pick = 2 }
+                        else {
+                            pick = poll_draft_click(sw, sh, mx, my, raylib.is_mouse_pressed(raylib.MOUSE_LEFT))
+                        }
+                    }
+
+                    let inp = InputState {
+                        move_x, move_y
+                        aim_wx, aim_wy
+                        fire_held: raylib.is_mouse_down(raylib.MOUSE_LEFT)
+                        dash_pressed: raylib.is_key_pressed(raylib.KEY_SPACE) || raylib.is_key_pressed(raylib.KEY_LEFT_SHIFT)
+                        surge_pressed: raylib.is_key_pressed(raylib.KEY_H)
+                        toggle_auto_aim: raylib.is_key_pressed(raylib.KEY_TAB)
+                        pick_choice: pick
+                    }
+
+                    step_world(mut world, inp, dt)
+                    dispatch_sfx(sfx, world.sfx, mut sfx_rng)
+                }
+            }
+
+            render_world(world, mut bufs, atlas_tex, sw, sh, fps, mx, my)
+        }
+    }
+}

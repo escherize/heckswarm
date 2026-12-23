@@ -1,0 +1,44 @@
+namespace raylib
+
+pub extern service Backend {
+    priv fn init_window_raw(width: i32, height: i32, title: std.ffi.CStr) = "hs_init_window"
+    priv fn close_window_raw() = "hs_close_window"
+    priv fn window_should_close_raw() -> bool = "hs_window_should_close"
+    priv fn set_target_fps_raw(fps: i32) = "hs_set_target_fps"
+    priv fn get_frame_time_raw() -> f32 = "hs_get_frame_time"
+    priv fn get_fps_raw() -> i32 = "hs_get_fps"
+    priv fn get_screen_width_raw() -> i32 = "hs_get_screen_width"
+    priv fn get_screen_height_raw() -> i32 = "hs_get_screen_height"
+
+    priv fn begin_drawing_raw() = "hs_begin_drawing"
+    priv fn end_drawing_raw() = "hs_end_drawing"
+    priv fn clear_background_raw(r: u8, g: u8, b: u8, a: u8) = "hs_clear_background"
+    priv fn begin_camera2d_raw(off_x: f32, off_y: f32, tgt_x: f32, tgt_y: f32, rot: f32, zoom: f32) = "hs_begin_camera2d"
+    priv fn end_camera2d_raw() = "hs_end_camera2d"
+    priv fn begin_additive_raw() = "hs_begin_additive"
+    priv fn end_blend_raw() = "hs_end_blend"
+
+    priv fn upload_rgba_texture_raw(pixels: [u8], w: i32, h: i32) -> u32 = "hs_upload_rgba_texture"
+    priv fn unload_texture_raw(handle: u32) = "hs_unload_texture"
+    priv fn draw_sprites_batch_raw(tex: u32, cols: i32, rows: i32, cmds: [SpriteCmd]) = "hs_draw_sprites_batch"
+    priv fn draw_rings_batch_raw(cmds: [RingCmd]) = "hs_draw_rings_batch"
+    priv fn draw_beams_batch_raw(cmds: [BeamCmd]) = "hs_draw_beams_batch"
+
+    priv fn draw_rect_raw(x: i32, y: i32, w: i32, h: i32, r: u8, g: u8, b: u8, a: u8) = "hs_draw_rect"
+    priv fn draw_rect_lines_raw(x: i32, y: i32, w: i32, h: i32, thick: i32, r: u8, g: u8, b: u8, a: u8) = "hs_draw_rect_lines"
+    priv fn draw_text_raw(text: std.ffi.CStr, x: i32, y: i32, size: i32, r: u8, g: u8, b: u8, a: u8) = "hs_draw_text"
+    priv fn measure_text_raw(text: std.ffi.CStr, size: i32) -> i32 = "hs_measure_text"
+
+    priv fn is_key_down_raw(key: i32) -> bool = "hs_is_key_down"
+    priv fn is_key_pressed_raw(key: i32) -> bool = "hs_is_key_pressed"
+    priv fn is_mouse_down_raw(btn: i32) -> bool = "hs_is_mouse_down"
+    priv fn is_mouse_pressed_raw(btn: i32) -> bool = "hs_is_mouse_pressed"
+    priv fn get_mouse_x_raw() -> f32 = "hs_get_mouse_x"
+    priv fn get_mouse_y_raw() -> f32 = "hs_get_mouse_y"
+
+    priv fn init_audio_raw() = "hs_init_audio"
+    priv fn close_audio_raw() = "hs_close_audio"
+    priv fn load_sound_pcm_raw(samples: [i16], sample_rate: i32) -> u32 = "hs_load_sound_pcm"
+    priv fn play_sound_raw(handle: u32, volume: f32, pitch: f32) = "hs_play_sound"
+    priv fn unload_all_sounds_raw() = "hs_unload_all_sounds"
+}

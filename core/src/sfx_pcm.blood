@@ -1,0 +1,170 @@
+namespace heckswarm
+
+pub const SFX_SAMPLE_RATE: i32 = 22050
+
+priv fn f32_to_pcm(v: f32) -> i16 {
+    let clamped = clamp_f32(v, -0.98, 0.98)
+    (clamped * 32000.0).to_i16()
+}
+
+pub fn synth_rocket_launch() -> Vec<i16> {
+    let n: u64 = 4410
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0x13371337)
+    let phase: f32 = 0.0
+    for i in 0..n {
+        let t = i.to_f32() / SFX_SAMPLE_RATE.to_f32()
+        let env = 1.0 - t / 0.20
+        let freq = 180.0 - t * 620.0
+        let f = if freq < 45.0 { 45.0 } else { freq }
+        phase += f * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let thump = phase.sin() * env * env * 0.65
+        let noise = (rng_f32(mut rng) * 2.0 - 1.0) * env * 0.45
+        out.push(f32_to_pcm(thump + noise))
+    }
+    out
+}
+
+pub fn synth_explosion() -> Vec<i16> {
+    let n: u64 = 9920
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0xDEADBEEF)
+    let phase: f32 = 0.0
+    let lp: f32 = 0.0
+    for i in 0..n {
+        let t = i.to_f32() / SFX_SAMPLE_RATE.to_f32()
+        let u = t / 0.45
+        let env = (1.0 - u) * (1.0 - u)
+        let freq = 115.0 * (1.0 - u * 0.78) + 28.0
+        phase += freq * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let raw_n = rng_f32(mut rng) * 2.0 - 1.0
+        lp = lp * 0.72 + raw_n * 0.28
+        let boom = (phase.sin() * 1.4).clamp(-1.0, 1.0) * 0.72
+        let crackle = lp * 0.65
+        out.push(f32_to_pcm((boom + crackle) * env))
+    }
+    out
+}
+
+pub fn synth_gib() -> Vec<i16> {
+    let n: u64 = 1764
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0xB100D666)
+    let lp: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = (1.0 - u) * (1.0 - u)
+        let raw = rng_f32(mut rng) * 2.0 - 1.0
+        lp = lp * 0.55 + raw * 0.45
+        let sq = if ((i / 18) % 2) == 0 { 0.35 } else { -0.35 }
+        out.push(f32_to_pcm((lp * 0.7 + sq * 0.3) * env))
+    }
+    out
+}
+
+pub fn synth_shotgun() -> Vec<i16> {
+    let n: u64 = 6615
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0x55667788)
+    let phase: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = (1.0 - u) * (1.0 - u)
+        let freq = 160.0 * (1.0 - u * 0.7) + 40.0
+        phase += freq * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let punch = (phase.sin() * 1.8).clamp(-1.0, 1.0) * 0.5
+        let blast = (rng_f32(mut rng) * 2.0 - 1.0) * 0.75
+        out.push(f32_to_pcm((punch + blast) * env))
+    }
+    out
+}
+
+pub fn synth_bfg() -> Vec<i16> {
+    let n: u64 = 7717
+    let out = Vec.with_capacity<i16>(n)
+    let p1: f32 = 0.0
+    let p2: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = 1.0 - u
+        p1 += (310.0 - u * 190.0) * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        p2 += (820.0 + u * 420.0) * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let fm = (p1 + p2.sin() * 2.2).sin()
+        out.push(f32_to_pcm(fm * env * 0.65))
+    }
+    out
+}
+
+pub fn synth_xp() -> Vec<i16> {
+    let n: u64 = 1543
+    let out = Vec.with_capacity<i16>(n)
+    let p: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = 1.0 - u
+        p += (660.0 + u * 540.0) * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        out.push(f32_to_pcm(p.sin() * env * 0.32))
+    }
+    out
+}
+
+pub fn synth_level_up() -> Vec<i16> {
+    let n: u64 = 11025
+    let out = Vec.with_capacity<i16>(n)
+    let p1: f32 = 0.0
+    let p2: f32 = 0.0
+    let p3: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = 1.0 - u * 0.85
+        p1 += 164.81 * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        p2 += 246.94 * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        p3 += 329.63 * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let s = (p1.sin() + p2.sin() * 0.8 + p3.sin() * 0.7) * 0.7
+        let dist = (s * 1.9).clamp(-0.9, 0.9)
+        out.push(f32_to_pcm(dist * env * 0.6))
+    }
+    out
+}
+
+pub fn synth_hurt() -> Vec<i16> {
+    let n: u64 = 3528
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0x99112233)
+    let p: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = 1.0 - u
+        p += (140.0 - u * 80.0) * std.f32.TAU / SFX_SAMPLE_RATE.to_f32()
+        let s = (p.sin() * 2.0).clamp(-1.0, 1.0) * 0.65 + (rng_f32(mut rng) * 2.0 - 1.0) * 0.35
+        out.push(f32_to_pcm(s * env * 0.75))
+    }
+    out
+}
+
+pub fn synth_dash() -> Vec<i16> {
+    let n: u64 = 2646
+    let out = Vec.with_capacity<i16>(n)
+    let rng = rng_new(0x44556677)
+    let lp: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let env = if u < 0.25 { u * 4.0 } else { (1.0 - u) * 1.33 }
+        let raw = rng_f32(mut rng) * 2.0 - 1.0
+        lp = lp * 0.6 + raw * 0.4
+        out.push(f32_to_pcm(lp * env * 0.45))
+    }
+    out
+}
+
+pub fn synth_sfx_by_id(id: u32) -> Vec<i16> {
+    if id == 0 { synth_rocket_launch() }
+    else if id == 1 { synth_explosion() }
+    else if id == 2 { synth_gib() }
+    else if id == 3 { synth_shotgun() }
+    else if id == 4 { synth_bfg() }
+    else if id == 5 { synth_xp() }
+    else if id == 6 { synth_level_up() }
+    else if id == 7 { synth_hurt() }
+    else { synth_dash() }
+}

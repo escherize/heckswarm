@@ -1,0 +1,452 @@
+namespace heckswarm
+
+// Procedural 256x256 DOOM-style pixel-art sprite atlas (16x16 grid of 16x16 tiles)
+pub const ATLAS_GRID: i32 = 16
+pub const ATLAS_TILE: i32 = 16
+pub const ATLAS_SIZE: i32 = 256
+
+pub const CELL_WHITE: u16 = 0
+pub const CELL_MARINE_0: u16 = 1
+pub const CELL_MARINE_1: u16 = 2
+pub const CELL_IMP_0: u16 = 3
+pub const CELL_IMP_1: u16 = 4
+pub const CELL_PINKY_0: u16 = 5
+pub const CELL_PINKY_CHARGE: u16 = 6
+pub const CELL_CACO: u16 = 7
+pub const CELL_SOUL: u16 = 8
+pub const CELL_BARON: u16 = 9
+pub const CELL_ROCKET: u16 = 10
+pub const CELL_MINI_ROCKET: u16 = 11
+pub const CELL_FIREBALL: u16 = 12
+pub const CELL_XP_GEM: u16 = 13
+pub const CELL_MEDKIT: u16 = 14
+pub const CELL_BLOOD_SPLAT: u16 = 15
+pub const CELL_SCORCH: u16 = 16
+pub const CELL_SAWBLADE: u16 = 17
+pub const CELL_EXPLOSION: u16 = 18
+pub const CELL_FLOOR_STONE: u16 = 19
+pub const CELL_FLOOR_GRATE: u16 = 20
+pub const CELL_FACE_OK: u16 = 21
+pub const CELL_FACE_GRIN: u16 = 22
+pub const CELL_FACE_HURT: u16 = 23
+pub const CELL_FACE_DEAD: u16 = 24
+pub const CELL_BFG_ORB: u16 = 25
+pub const CELL_PILLAR: u16 = 26
+
+priv fn put_px(mut buf: Vec<u8>, cell: u16, x: i32, y: i32, r: u8, g: u8, b: u8, a: u8) {
+    if x < 0 || x >= 16 || y < 0 || y >= 16 { return }
+    let col = (cell % 16).to_i32()
+    let row = (cell / 16).to_i32()
+    let gx = col * 16 + x
+    let gy = row * 16 + y
+    let idx = ((gy * 256 + gx) * 4).to_u64()
+    buf[idx] = r
+    buf[idx + 1] = g
+    buf[idx + 2] = b
+    buf[idx + 3] = a
+}
+
+priv fn fill_rect_cell(mut buf: Vec<u8>, cell: u16, x0: i32, y0: i32, w: i32, h: i32, r: u8, g: u8, b: u8, a: u8) {
+    for dy in 0..h {
+        for dx in 0..w {
+            put_px(mut buf, cell, x0 + dx, y0 + dy, r, g, b, a)
+        }
+    }
+}
+
+priv fn fill_disc_cell(mut buf: Vec<u8>, cell: u16, cx: f32, cy: f32, rad: f32, r: u8, g: u8, b: u8, a: u8) {
+    let r2 = rad * rad
+    for y in 0i32..16i32 {
+        for x in 0i32..16i32 {
+            let dx = x.to_f32() + 0.5 - cx
+            let dy = y.to_f32() + 0.5 - cy
+            if dx * dx + dy * dy <= r2 {
+                put_px(mut buf, cell, x, y, r, g, b, a)
+            }
+        }
+    }
+}
+
+priv fn paint_marine(mut buf: Vec<u8>, cell: u16, step: i32) {
+    // Dark outline shadow
+    fill_rect_cell(mut buf, cell, 4, 2, 8, 12, 20, 26, 20, 255)
+    // Helmet (classic Doom Praetor olive green)
+    fill_rect_cell(mut buf, cell, 5, 1, 6, 5, 62, 118, 56, 255)
+    fill_rect_cell(mut buf, cell, 6, 1, 4, 1, 96, 158, 84, 255)
+    // Amber visor
+    fill_rect_cell(mut buf, cell, 6, 3, 4, 2, 235, 175, 42, 255)
+    put_px(mut buf, cell, 6, 3, 255, 240, 150, 255)
+    // Torso armor
+    fill_rect_cell(mut buf, cell, 4, 6, 8, 5, 52, 98, 48, 255)
+    fill_rect_cell(mut buf, cell, 6, 7, 4, 3, 86, 134, 72, 255)
+    // Shoulder rocket tube on right
+    fill_rect_cell(mut buf, cell, 11, 4, 4, 4, 92, 96, 104, 255)
+    fill_rect_cell(mut buf, cell, 12, 5, 3, 2, 160, 166, 176, 255)
+    put_px(mut buf, cell, 14, 5, 255, 110, 30, 255)
+    put_px(mut buf, cell, 14, 6, 255, 190, 40, 255)
+    // Legs (animated walk)
+    let loff = if step == 0 { 0 } else { 1 }
+    let roff = if step == 0 { 1 } else { 0 }
+    fill_rect_cell(mut buf, cell, 4, 11 + loff, 3, 4, 46, 54, 44, 255)
+    fill_rect_cell(mut buf, cell, 9, 11 + roff, 3, 4, 46, 54, 44, 255)
+    fill_rect_cell(mut buf, cell, 4, 14, 3, 2, 76, 50, 36, 255)
+    fill_rect_cell(mut buf, cell, 9, 14, 3, 2, 76, 50, 36, 255)
+}
+
+priv fn paint_imp(mut buf: Vec<u8>, cell: u16, frame: i32) {
+    // Spiky rust-brown/crimson demon
+    put_px(mut buf, cell, 4, 1, 210, 180, 130, 255)
+    put_px(mut buf, cell, 11, 1, 210, 180, 130, 255)
+    put_px(mut buf, cell, 5, 2, 170, 95, 55, 255)
+    put_px(mut buf, cell, 10, 2, 170, 95, 55, 255)
+    // Head
+    fill_rect_cell(mut buf, cell, 5, 3, 6, 4, 148, 66, 42, 255)
+    // Glowing yellow eyes
+    put_px(mut buf, cell, 6, 4, 255, 240, 60, 255)
+    put_px(mut buf, cell, 9, 4, 255, 240, 60, 255)
+    // Torso
+    fill_rect_cell(mut buf, cell, 5, 7, 6, 5, 126, 52, 34, 255)
+    fill_rect_cell(mut buf, cell, 6, 8, 4, 3, 165, 76, 48, 255)
+    // Claws
+    let ay = if frame == 0 { 6 } else { 4 }
+    fill_rect_cell(mut buf, cell, 2, ay, 3, 3, 140, 58, 38, 255)
+    fill_rect_cell(mut buf, cell, 11, ay, 3, 3, 140, 58, 38, 255)
+    put_px(mut buf, cell, 2, ay, 240, 220, 180, 255)
+    put_px(mut buf, cell, 13, ay, 240, 220, 180, 255)
+    // Legs
+    let s = if frame == 0 { 0 } else { 1 }
+    fill_rect_cell(mut buf, cell, 5, 12, 2, 3 + s, 100, 40, 28, 255)
+    fill_rect_cell(mut buf, cell, 9, 12, 2, 4 - s, 100, 40, 28, 255)
+}
+
+priv fn paint_pinky(mut buf: Vec<u8>, cell: u16, charging: bool) {
+    let br: u8 = if charging { 255 } else { 215 }
+    let bg: u8 = if charging { 72 } else { 54 }
+    let bb: u8 = if charging { 96 } else { 92 }
+    // Broad horned bull-demon silhouette
+    fill_disc_cell(mut buf, cell, 8.0, 8.5, 6.2, 132, 26, 48, 255)
+    fill_disc_cell(mut buf, cell, 8.0, 8.0, 5.2, br, bg, bb, 255)
+    // Horns
+    fill_rect_cell(mut buf, cell, 1, 2, 3, 2, 235, 215, 175, 255)
+    fill_rect_cell(mut buf, cell, 12, 2, 3, 2, 235, 215, 175, 255)
+    // Eyes
+    let er: u8 = 255
+    let eg: u8 = if charging { 255 } else { 220 }
+    let eb: u8 = if charging { 220 } else { 40 }
+    fill_rect_cell(mut buf, cell, 4, 6, 2, 2, er, eg, eb, 255)
+    fill_rect_cell(mut buf, cell, 10, 6, 2, 2, er, eg, eb, 255)
+    // Jagged maw
+    fill_rect_cell(mut buf, cell, 5, 10, 6, 3, 52, 8, 16, 255)
+    put_px(mut buf, cell, 6, 10, 255, 245, 220, 255)
+    put_px(mut buf, cell, 9, 10, 255, 245, 220, 255)
+    put_px(mut buf, cell, 7, 12, 255, 245, 220, 255)
+}
+
+priv fn paint_caco(mut buf: Vec<u8>, cell: u16) {
+    // Spherical crimson horror with horns and giant green cyclops eye
+    fill_disc_cell(mut buf, cell, 8.0, 8.0, 6.8, 130, 18, 22, 255)
+    fill_disc_cell(mut buf, cell, 8.0, 7.8, 5.8, 212, 34, 34, 255)
+    fill_disc_cell(mut buf, cell, 7.5, 6.2, 3.0, 238, 68, 52, 255)
+    // Horns
+    put_px(mut buf, cell, 3, 1, 225, 205, 155, 255)
+    put_px(mut buf, cell, 12, 1, 225, 205, 155, 255)
+    put_px(mut buf, cell, 1, 5, 225, 205, 155, 255)
+    put_px(mut buf, cell, 14, 5, 225, 205, 155, 255)
+    // Toxic emerald eye
+    fill_disc_cell(mut buf, cell, 8.0, 6.5, 2.3, 40, 245, 95, 255)
+    put_px(mut buf, cell, 8, 6, 12, 36, 16, 255)
+    put_px(mut buf, cell, 7, 5, 210, 255, 220, 255)
+    // Blue-black maw with fangs
+    fill_rect_cell(mut buf, cell, 5, 10, 6, 3, 24, 30, 84, 255)
+    put_px(mut buf, cell, 5, 10, 255, 245, 230, 255)
+    put_px(mut buf, cell, 8, 10, 255, 245, 230, 255)
+    put_px(mut buf, cell, 10, 10, 255, 245, 230, 255)
+}
+
+priv fn paint_soul(mut buf: Vec<u8>, cell: u16) {
+    // Flaming skull
+    fill_disc_cell(mut buf, cell, 8.0, 6.5, 6.2, 255, 96, 16, 200)
+    fill_disc_cell(mut buf, cell, 8.0, 7.5, 4.8, 255, 192, 42, 230)
+    // Bone skull
+    fill_disc_cell(mut buf, cell, 8.0, 9.0, 3.6, 236, 224, 198, 255)
+    // Horns
+    put_px(mut buf, cell, 4, 5, 220, 200, 160, 255)
+    put_px(mut buf, cell, 11, 5, 220, 200, 160, 255)
+    // Eye sockets burning red
+    put_px(mut buf, cell, 6, 8, 255, 40, 20, 255)
+    put_px(mut buf, cell, 9, 8, 255, 40, 20, 255)
+    // Teeth
+    fill_rect_cell(mut buf, cell, 6, 11, 4, 2, 40, 18, 14, 255)
+    put_px(mut buf, cell, 7, 11, 240, 230, 210, 255)
+    put_px(mut buf, cell, 9, 11, 240, 230, 210, 255)
+}
+
+priv fn paint_baron(mut buf: Vec<u8>, cell: u16) {
+    // Massive horned Baron of Hell with glowing green plasma fists
+    // Curved horns
+    fill_rect_cell(mut buf, cell, 2, 0, 2, 3, 215, 195, 150, 255)
+    fill_rect_cell(mut buf, cell, 12, 0, 2, 3, 215, 195, 150, 255)
+    fill_rect_cell(mut buf, cell, 4, 2, 8, 4, 170, 38, 46, 255)
+    // Glowing green eyes
+    put_px(mut buf, cell, 6, 4, 100, 255, 120, 255)
+    put_px(mut buf, cell, 9, 4, 100, 255, 120, 255)
+    // Broad crimson chest & dark armor belt
+    fill_rect_cell(mut buf, cell, 3, 6, 10, 6, 188, 42, 52, 255)
+    fill_rect_cell(mut buf, cell, 5, 7, 6, 3, 225, 72, 76, 255)
+    fill_rect_cell(mut buf, cell, 3, 11, 10, 2, 42, 36, 44, 255)
+    // Glowing plasma hands
+    fill_rect_cell(mut buf, cell, 0, 7, 3, 4, 52, 255, 108, 255)
+    fill_rect_cell(mut buf, cell, 13, 7, 3, 4, 52, 255, 108, 255)
+    // Hooved legs
+    fill_rect_cell(mut buf, cell, 4, 13, 3, 3, 74, 48, 38, 255)
+    fill_rect_cell(mut buf, cell, 9, 13, 3, 3, 74, 48, 38, 255)
+}
+
+priv fn paint_rocket(mut buf: Vec<u8>, cell: u16, big: bool) {
+    // Facing right (+X)
+    let y0 = if big { 5 } else { 6 }
+    let h = if big { 6 } else { 4 }
+    // Thruster flame tail
+    fill_rect_cell(mut buf, cell, 0, y0 + 1, 4, h - 2, 255, 110, 20, 255)
+    fill_rect_cell(mut buf, cell, 2, y0 + 1, 3, h - 2, 255, 235, 90, 255)
+    // Body
+    fill_rect_cell(mut buf, cell, 5, y0, 7, h, 140, 146, 156, 255)
+    fill_rect_cell(mut buf, cell, 6, y0 + 1, 5, h - 2, 200, 206, 214, 255)
+    // Red warhead nose
+    fill_rect_cell(mut buf, cell, 11, y0, 3, h, 225, 42, 32, 255)
+    fill_rect_cell(mut buf, cell, 14, y0 + 1, 2, h - 2, 255, 190, 60, 255)
+}
+
+priv fn paint_floor_stone(mut buf: Vec<u8>, cell: u16) {
+    // Dark volcanic basalt stone bricks with subtle lava crack
+    fill_rect_cell(mut buf, cell, 0, 0, 16, 16, 30, 24, 26, 255)
+    for x in 0i32..16i32 {
+        put_px(mut buf, cell, x, 0, 18, 13, 15, 255)
+        put_px(mut buf, cell, x, 8, 18, 13, 15, 255)
+    }
+    for y in 0i32..8i32 {
+        put_px(mut buf, cell, 0, y, 18, 13, 15, 255)
+        put_px(mut buf, cell, 8, y, 22, 16, 18, 255)
+    }
+    for y in 8i32..16i32 {
+        put_px(mut buf, cell, 4, y, 18, 13, 15, 255)
+        put_px(mut buf, cell, 12, y, 22, 16, 18, 255)
+    }
+    // Subtle highlights
+    put_px(mut buf, cell, 2, 2, 42, 34, 36, 255)
+    put_px(mut buf, cell, 10, 3, 40, 32, 34, 255)
+    put_px(mut buf, cell, 6, 10, 44, 34, 36, 255)
+    put_px(mut buf, cell, 14, 12, 40, 30, 32, 255)
+}
+
+priv fn paint_floor_grate(mut buf: Vec<u8>, cell: u16) {
+    // Industrial rusted iron grate over glowing hell magma
+    fill_rect_cell(mut buf, cell, 0, 0, 16, 16, 120, 26, 12, 255)
+    fill_disc_cell(mut buf, cell, 8.0, 8.0, 5.5, 210, 68, 18, 255)
+    fill_disc_cell(mut buf, cell, 8.0, 8.0, 2.8, 255, 160, 42, 255)
+    // Iron bars
+    for i in 0i32..16i32 {
+        put_px(mut buf, cell, i, 0, 46, 38, 42, 255)
+        put_px(mut buf, cell, i, 1, 34, 28, 32, 255)
+        put_px(mut buf, cell, i, 7, 44, 36, 40, 255)
+        put_px(mut buf, cell, i, 8, 34, 28, 32, 255)
+        put_px(mut buf, cell, i, 15, 34, 28, 32, 255)
+        put_px(mut buf, cell, 0, i, 46, 38, 42, 255)
+        put_px(mut buf, cell, 7, i, 44, 36, 40, 255)
+        put_px(mut buf, cell, 15, i, 34, 28, 32, 255)
+    }
+}
+
+priv fn paint_face(mut buf: Vec<u8>, cell: u16, mode: i32) {
+    // Classic DOOM Marine status-bar face (mode: 0=ok, 1=grin, 2=hurt, 3=dead)
+    fill_rect_cell(mut buf, cell, 0, 0, 16, 16, 38, 36, 42, 255)
+    // Hair
+    fill_rect_cell(mut buf, cell, 3, 1, 10, 3, 72, 48, 30, 255)
+    // Face skin
+    let sr: u8 = if mode == 3 { 150 } else { 218 }
+    let sg: u8 = if mode == 3 { 130 } else { 166 }
+    let sb: u8 = if mode == 3 { 126 } else { 132 }
+    fill_rect_cell(mut buf, cell, 3, 4, 10, 10, sr, sg, sb, 255)
+    fill_rect_cell(mut buf, cell, 4, 13, 8, 2, 184, 136, 104, 255)
+    // Brow
+    fill_rect_cell(mut buf, cell, 4, 6, 3, 1, 66, 44, 28, 255)
+    fill_rect_cell(mut buf, cell, 9, 6, 3, 1, 66, 44, 28, 255)
+    // Eyes
+    if mode == 3 {
+        // X eyes
+        put_px(mut buf, cell, 5, 7, 200, 20, 20, 255)
+        put_px(mut buf, cell, 10, 7, 200, 20, 20, 255)
+    } else if mode == 1 {
+        // Glowing rampage grin eyes
+        fill_rect_cell(mut buf, cell, 4, 7, 3, 2, 255, 255, 255, 255)
+        fill_rect_cell(mut buf, cell, 9, 7, 3, 2, 255, 255, 255, 255)
+        put_px(mut buf, cell, 5, 7, 255, 80, 20, 255)
+        put_px(mut buf, cell, 10, 7, 255, 80, 20, 255)
+    } else {
+        fill_rect_cell(mut buf, cell, 4, 7, 3, 2, 240, 240, 240, 255)
+        fill_rect_cell(mut buf, cell, 9, 7, 3, 2, 240, 240, 240, 255)
+        put_px(mut buf, cell, 5, 7, 32, 86, 132, 255)
+        put_px(mut buf, cell, 10, 7, 32, 86, 132, 255)
+    }
+    // Mouth
+    if mode == 1 {
+        // Wicked Doomguy grin
+        fill_rect_cell(mut buf, cell, 5, 11, 6, 2, 250, 245, 235, 255)
+        put_px(mut buf, cell, 4, 10, 120, 40, 30, 255)
+        put_px(mut buf, cell, 11, 10, 120, 40, 30, 255)
+    } else if mode == 2 {
+        // Hurt grimace + blood streaks
+        fill_rect_cell(mut buf, cell, 5, 11, 6, 2, 90, 18, 22, 255)
+        put_px(mut buf, cell, 4, 4, 195, 18, 22, 255)
+        put_px(mut buf, cell, 4, 5, 180, 16, 20, 255)
+        put_px(mut buf, cell, 11, 9, 195, 18, 22, 255)
+        put_px(mut buf, cell, 11, 10, 170, 14, 18, 255)
+    } else if mode == 3 {
+        fill_rect_cell(mut buf, cell, 5, 11, 6, 2, 70, 12, 16, 255)
+        fill_rect_cell(mut buf, cell, 4, 5, 3, 4, 170, 14, 18, 255)
+        fill_rect_cell(mut buf, cell, 10, 8, 3, 4, 170, 14, 18, 255)
+    } else {
+        fill_rect_cell(mut buf, cell, 6, 11, 4, 1, 120, 62, 54, 255)
+    }
+}
+
+pub fn build_doom_atlas() -> Vec<u8> {
+    let total: u64 = 256 * 256 * 4
+    let buf = Vec.with_capacity<u8>(total)
+    for _ in 0..total {
+        buf.push(0)
+    }
+
+    // 0: Solid white
+    fill_rect_cell(mut buf, CELL_WHITE, 0, 0, 16, 16, 255, 255, 255, 255)
+
+    // 1-2: Doom Marine
+    paint_marine(mut buf, CELL_MARINE_0, 0)
+    paint_marine(mut buf, CELL_MARINE_1, 1)
+
+    // 3-4: Imp Swarmers
+    paint_imp(mut buf, CELL_IMP_0, 0)
+    paint_imp(mut buf, CELL_IMP_1, 1)
+
+    // 5-6: Pinky Chargers
+    paint_pinky(mut buf, CELL_PINKY_0, false)
+    paint_pinky(mut buf, CELL_PINKY_CHARGE, true)
+
+    // 7: Cacodemon
+    paint_caco(mut buf, CELL_CACO)
+
+    // 8: Lost Soul
+    paint_soul(mut buf, CELL_SOUL)
+
+    // 9: Baron of Hell
+    paint_baron(mut buf, CELL_BARON)
+
+    // 10-11: Rockets
+    paint_rocket(mut buf, CELL_ROCKET, true)
+    paint_rocket(mut buf, CELL_MINI_ROCKET, false)
+
+    // 12: Demon Fireball
+    fill_disc_cell(mut buf, CELL_FIREBALL, 8.0, 8.0, 6.2, 42, 220, 72, 220)
+    fill_disc_cell(mut buf, CELL_FIREBALL, 8.0, 8.0, 4.0, 160, 255, 110, 255)
+    fill_disc_cell(mut buf, CELL_FIREBALL, 8.0, 8.0, 2.0, 245, 255, 235, 255)
+
+    // 13: Blood-Ruby XP Gem (diamond)
+    for y in 2i32..14i32 {
+        let dy = if y < 8 { 8 - y } else { y - 7 }
+        let half = 6 - dy
+        for x in (8 - half)..(8 + half) {
+            let is_hl = x <= 7 && y <= 7
+            let r: u8 = if is_hl { 255 } else { 220 }
+            let g: u8 = if is_hl { 145 } else { 40 }
+            let b: u8 = if is_hl { 145 } else { 64 }
+            put_px(mut buf, CELL_XP_GEM, x, y, r, g, b, 255)
+        }
+    }
+
+    // 14: DOOM Medkit
+    fill_rect_cell(mut buf, CELL_MEDKIT, 2, 3, 12, 10, 220, 218, 210, 255)
+    fill_rect_cell(mut buf, CELL_MEDKIT, 3, 4, 10, 8, 242, 240, 232, 255)
+    fill_rect_cell(mut buf, CELL_MEDKIT, 7, 5, 2, 6, 220, 24, 24, 255)
+    fill_rect_cell(mut buf, CELL_MEDKIT, 5, 7, 6, 2, 220, 24, 24, 255)
+
+    // 15: Blood Splat Decal
+    fill_disc_cell(mut buf, CELL_BLOOD_SPLAT, 8.0, 8.0, 4.6, 128, 10, 14, 220)
+    fill_disc_cell(mut buf, CELL_BLOOD_SPLAT, 4.5, 5.5, 2.3, 108, 8, 12, 200)
+    fill_disc_cell(mut buf, CELL_BLOOD_SPLAT, 12.0, 10.5, 2.1, 118, 9, 13, 210)
+    fill_disc_cell(mut buf, CELL_BLOOD_SPLAT, 11.5, 4.5, 1.4, 96, 8, 10, 180)
+    fill_disc_cell(mut buf, CELL_BLOOD_SPLAT, 4.0, 12.0, 1.6, 110, 8, 12, 190)
+
+    // 16: Blast Scorch Crater
+    fill_disc_cell(mut buf, CELL_SCORCH, 8.0, 8.0, 6.8, 12, 8, 10, 165)
+    fill_disc_cell(mut buf, CELL_SCORCH, 8.0, 8.0, 4.5, 6, 4, 5, 210)
+    fill_disc_cell(mut buf, CELL_SCORCH, 8.0, 8.0, 1.8, 40, 16, 10, 180)
+
+    // 17: Chainsaw Blade
+    fill_disc_cell(mut buf, CELL_SAWBLADE, 8.0, 8.0, 6.5, 185, 192, 204, 255)
+    fill_disc_cell(mut buf, CELL_SAWBLADE, 8.0, 8.0, 4.2, 112, 118, 128, 255)
+    fill_disc_cell(mut buf, CELL_SAWBLADE, 8.0, 8.0, 1.8, 220, 28, 24, 255)
+    // Blood-tipped teeth
+    put_px(mut buf, CELL_SAWBLADE, 8, 0, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 15, 8, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 8, 15, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 0, 8, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 2, 2, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 13, 2, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 2, 13, 230, 30, 24, 255)
+    put_px(mut buf, CELL_SAWBLADE, 13, 13, 230, 30, 24, 255)
+
+    // 18: Fiery Explosion Burst
+    for y in 0i32..16i32 {
+        for x in 0i32..16i32 {
+            let dx = x.to_f32() + 0.5 - 8.0
+            let dy = y.to_f32() + 0.5 - 8.0
+            let d = (dx * dx + dy * dy).sqrt()
+            if d < 7.8 {
+                let t = 1.0 - d / 7.8
+                let r: u8 = 255
+                let g = clamp_u8_i32((t * t * 255.0).to_i32())
+                let b = clamp_u8_i32((t * t * t * 180.0).to_i32())
+                let a = clamp_u8_i32((t * 245.0).to_i32())
+                put_px(mut buf, CELL_EXPLOSION, x, y, r, g, b, a)
+            }
+        }
+    }
+
+    // 19-20: Hell Floor Tiles
+    paint_floor_stone(mut buf, CELL_FLOOR_STONE)
+    paint_floor_grate(mut buf, CELL_FLOOR_GRATE)
+
+    // 21-24: Doom Marine HUD Face Portraits
+    paint_face(mut buf, CELL_FACE_OK, 0)
+    paint_face(mut buf, CELL_FACE_GRIN, 1)
+    paint_face(mut buf, CELL_FACE_HURT, 2)
+    paint_face(mut buf, CELL_FACE_DEAD, 3)
+
+    // 25: BFG-9000 Plasma Sphere
+    for y in 0i32..16i32 {
+        for x in 0i32..16i32 {
+            let dx = x.to_f32() + 0.5 - 8.0
+            let dy = y.to_f32() + 0.5 - 8.0
+            let d = (dx * dx + dy * dy).sqrt()
+            if d < 7.8 {
+                let t = 1.0 - d / 7.8
+                let r = clamp_u8_i32((t * t * 200.0).to_i32())
+                let g: u8 = 255
+                let b = clamp_u8_i32((t * 165.0).to_i32())
+                let a = clamp_u8_i32((t * 255.0).to_i32())
+                put_px(mut buf, CELL_BFG_ORB, x, y, r, g, b, a)
+            }
+        }
+    }
+
+    // 26: Volcanic Hell Pillar
+    fill_rect_cell(mut buf, CELL_PILLAR, 0, 0, 16, 16, 54, 42, 46, 255)
+    fill_rect_cell(mut buf, CELL_PILLAR, 1, 1, 14, 14, 78, 60, 64, 255)
+    fill_rect_cell(mut buf, CELL_PILLAR, 3, 3, 10, 10, 44, 34, 38, 255)
+    // Glowing hell rune center
+    fill_rect_cell(mut buf, CELL_PILLAR, 7, 4, 2, 8, 225, 48, 22, 255)
+    fill_rect_cell(mut buf, CELL_PILLAR, 4, 7, 8, 2, 225, 48, 22, 255)
+    fill_rect_cell(mut buf, CELL_PILLAR, 7, 7, 2, 2, 255, 195, 65, 255)
+
+    buf
+}

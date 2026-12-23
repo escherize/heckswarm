@@ -1,0 +1,391 @@
+namespace heckswarm.web
+
+priv const SPRITE_STRIDE: u64 = 10
+priv const RING_STRIDE: u64 = 8
+priv const BEAM_STRIDE: u64 = 9
+
+priv fn write_sprite(
+    mut out: [f32],
+    mut count: u64,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    rot: f32,
+    cell: u16,
+    flip: bool,
+    r: f32,
+    g: f32,
+    b: f32,
+    a: f32
+) {
+    let base = count * SPRITE_STRIDE
+    if base + SPRITE_STRIDE > out.len() { return }
+    out[base] = x
+    out[base + 1] = y
+    out[base + 2] = w
+    out[base + 3] = h
+    out[base + 4] = rot
+    let c = cell.to_f32()
+    out[base + 5] = if flip { -(c + 1.0) } else { c }
+    out[base + 6] = r
+    out[base + 7] = g
+    out[base + 8] = b
+    out[base + 9] = a
+    count += 1
+}
+
+@export("hs_create")
+pub fn hs_create(seed: u32) -> u64 {
+    let w = heckswarm.create_world(seed)
+    std.hot.box_new<heckswarm.World>(move w)
+}
+
+@export("hs_start")
+pub fn hs_start(handle: u64) {
+    let _ = std.hot.try_with_box_mut<heckswarm.World, ()>(handle) { mut w =>
+        heckswarm.start_new_run(mut w)
+    }
+}
+
+@export("hs_set_phase")
+pub fn hs_set_phase(handle: u64, phase: u32) {
+    let _ = std.hot.try_with_box_mut<heckswarm.World, ()>(handle) { mut w =>
+        w.phase = phase.to_u8()
+    }
+}
+
+@export("hs_build_atlas")
+pub fn hs_build_atlas(mut out: [u8]) -> u32 {
+    let atlas = heckswarm.build_doom_atlas()
+    let n = if atlas.len() < out.len() { atlas.len() } else { out.len() }
+    for i in 0..n {
+        out[i] = atlas[i]
+    }
+    n.to_u32()
+}
+
+@export("hs_build_sfx")
+pub fn hs_build_sfx(id: u32, mut out: [i16]) -> u32 {
+    let pcm = heckswarm.synth_sfx_by_id(id)
+    let n = if pcm.len() < out.len() { pcm.len() } else { out.len() }
+    for i in 0..n {
+        out[i] = pcm[i]
+    }
+    n.to_u32()
+}
+
+@export("hs_step")
+pub fn hs_step(
+    handle: u64,
+    move_x: f32,
+    move_y: f32,
+    aim_wx: f32,
+    aim_wy: f32,
+    flags: u32,
+    pick_choice: i32,
+    dt: f32
+) -> u32 {
+    let .Some(w) = std.hot.try_box_take<heckswarm.World>(handle) else { return 0 }
+    let clamped_dt = heckswarm.clamp_f32(dt, 0.001, 0.05)
+    let inp = heckswarm.InputState {
+        move_x, move_y, aim_wx, aim_wy
+        fire_held: (flags & 1) != 0
+        dash_pressed: (flags & 2) != 0
+        surge_pressed: (flags & 4) != 0
+        toggle_auto_aim: (flags & 8) != 0
+        pick_choice
+    }
+    heckswarm.step_world(mut w, inp, clamped_dt)
+    let m: u32 = 0
+    if w.sfx.rocket { m |= 1 }
+    if w.sfx.explosion { m |= 2 }
+    if w.sfx.gib { m |= 4 }
+    if w.sfx.shotgun { m |= 8 }
+    if w.sfx.bfg { m |= 16 }
+    if w.sfx.xp { m |= 32 }
+    if w.sfx.level_up { m |= 64 }
+    if w.sfx.hurt { m |= 128 }
+    if w.sfx.dash { m |= 256 }
+    let _ = std.hot.try_box_put<heckswarm.World>(handle, move w)
+    m
+}
+
+@export("hs_fill_frame")
+pub fn hs_fill_frame(
+    handle: u64,
+    view_w: f32,
+    view_h: f32,
+    zoom: f32,
+    mut floor_out: [f32],
+    mut world_out: [f32],
+    mut glow_out: [f32],
+    mut rings_out: [f32],
+    mut beams_out: [f32],
+    mut hud_out: [f32]
+) -> u32 {
+    let .Some(w) = std.hot.try_box_take<heckswarm.World>(handle) else { return 0 }
+    let sh_x = if w.shake > 0.2 { (w.time * 93.0).sin() * w.shake } else { 0.0 }
+    let sh_y = if w.shake > 0.2 { (w.time * 117.0).cos() * w.shake } else { 0.0 }
+    let cam_x = w.cam_x + sh_x
+    let cam_y = w.cam_y + sh_y
+
+    let half_w = (view_w * 0.5) / zoom + 96.0
+    let half_h = (view_h * 0.5) / zoom + 96.0
+    let min_vx = cam_x - half_w
+    let max_vx = cam_x + half_w
+    let min_vy = cam_y - half_h
+    let max_vy = cam_y + half_h
+
+    let floor_n: u64 = 0
+    let world_n: u64 = 0
+    let glow_n: u64 = 0
+    let ring_n: u64 = 0
+    let beam_n: u64 = 0
+
+    // 1. Floor tiles
+    let tile_sz: f32 = 64.0
+    let tx0 = heckswarm.clamp_f32((min_vx / tile_sz).floor(), 0.0, 63.0).to_i32()
+    let tx1 = heckswarm.clamp_f32((max_vx / tile_sz).ceil(), 0.0, 63.0).to_i32()
+    let ty0 = heckswarm.clamp_f32((min_vy / tile_sz).floor(), 0.0, 63.0).to_i32()
+    let ty1 = heckswarm.clamp_f32((max_vy / tile_sz).ceil(), 0.0, 63.0).to_i32()
+    let pulse = (w.time * 3.0).sin() * 0.08
+
+    for ty in ty0..=ty1 {
+        for tx in tx0..=tx1 {
+            let is_border = tx == 0 || ty == 0 || tx == 63 || ty == 63
+            let is_grate = ((tx % 6) == 0 && (ty % 6) == 0) || is_border
+            let cell = if is_grate { heckswarm.CELL_FLOOR_GRATE } else { heckswarm.CELL_FLOOR_STONE }
+            let tr = if is_border { 0.92 + pulse } else if is_grate { 0.80 + pulse } else { 0.76 }
+            let tg = if is_border { 0.52 + pulse } else { 0.69 }
+            let tb: f32 = if is_border { 0.35 } else { 0.71 }
+            write_sprite(
+                mut floor_out, mut floor_n,
+                tx.to_f32() * tile_sz + 32.0, ty.to_f32() * tile_sz + 32.0,
+                tile_sz + 0.5, tile_sz + 0.5, 0.0, cell, false, tr, tg, tb, 1.0
+            )
+        }
+    }
+
+    // 2. Decals
+    for d_i in 0..w.decals.len() {
+        let d = w.decals[d_i]
+        if d.x < min_vx || d.x > max_vx || d.y < min_vy || d.y > max_vy { continue }
+        write_sprite(
+            mut floor_out, mut floor_n,
+            d.x, d.y, d.size, d.size, d.rot, d.cell, false,
+            d.r.to_f32() / 255.0, d.g.to_f32() / 255.0, d.b.to_f32() / 255.0, d.a.to_f32() / 255.0
+        )
+    }
+
+    // 3. Pillars
+    for p_i in 0..w.pillars.len() {
+        let pil = w.pillars[p_i]
+        if pil.x < min_vx || pil.x > max_vx || pil.y < min_vy || pil.y > max_vy { continue }
+        let s = pil.radius * 2.15
+        write_sprite(mut world_out, mut world_n, pil.x, pil.y, s, s, 0.0, heckswarm.CELL_PILLAR, false, 1.0, 0.94, 0.92, 1.0)
+    }
+
+    // 4. XP Gems & Medkits
+    for g_i in 0..w.gems.len() {
+        let g = w.gems[g_i]
+        if g.x < min_vx || g.x > max_vx || g.y < min_vy || g.y > max_vy { continue }
+        let big = g.value >= 10.0
+        let sz: f32 = if big { 15.0 } else { 10.0 }
+        let gg: f32 = if big { 0.86 } else { 0.35 }
+        let gb: f32 = if big { 0.30 } else { 0.47 }
+        write_sprite(mut world_out, mut world_n, g.x, g.y, sz, sz, 0.0, heckswarm.CELL_XP_GEM, false, 1.0, gg, gb, 1.0)
+    }
+    for pk_i in 0..w.pickups.len() {
+        let pk = w.pickups[pk_i]
+        if pk.x < min_vx || pk.x > max_vx || pk.y < min_vy || pk.y > max_vy { continue }
+        let bob = (w.time * 5.0 + pk.x).sin() * 3.0
+        write_sprite(mut world_out, mut world_n, pk.x, pk.y + bob, 24.0, 24.0, 0.0, heckswarm.CELL_MEDKIT, false, 1.0, 1.0, 1.0, 1.0)
+    }
+
+    // 5. All visible demons (up to 16,000!)
+    let anim_tick = (w.time * 8.0).to_u64()
+    for i in 0..w.ecount {
+        let x = w.ex[i]
+        let y = w.ey[i]
+        if x < min_vx || x > max_vx || y < min_vy || y > max_vy { continue }
+
+        let kind = w.ekind[i]
+        let state = w.estate[i]
+        let flash = w.eflash[i]
+        let flip = w.evx[i] < -5.0
+
+        let cell: u16 = if kind == heckswarm.KIND_IMP {
+            if ((anim_tick + i) & 1) == 0 { heckswarm.CELL_IMP_0 } else { heckswarm.CELL_IMP_1 }
+        } else if kind == heckswarm.KIND_PINKY {
+            if state == heckswarm.STATE_TELEGRAPH || state == heckswarm.STATE_CHARGE { heckswarm.CELL_PINKY_CHARGE } else { heckswarm.CELL_PINKY_0 }
+        } else if kind == heckswarm.KIND_CACO { heckswarm.CELL_CACO }
+        else if kind == heckswarm.KIND_SOUL { heckswarm.CELL_SOUL }
+        else { heckswarm.CELL_BARON }
+
+        let sz: f32 = if kind == heckswarm.KIND_IMP { 20.0 }
+            else if kind == heckswarm.KIND_SOUL { 19.0 }
+            else if kind == heckswarm.KIND_PINKY { 30.0 }
+            else if kind == heckswarm.KIND_CACO { 32.0 }
+            else { 54.0 }
+
+        let rot: f32 = if state == heckswarm.STATE_LAUNCHED {
+            w.time * 16.0 + i.to_f32()
+        } else if kind == heckswarm.KIND_SOUL {
+            (w.time * 8.0 + i.to_f32()).sin() * 0.25
+        } else { 0.0 }
+
+        let cr: f32 = 1.0
+        let cg: f32 = if flash > 0.0 { 0.96 } else if state == heckswarm.STATE_TELEGRAPH { 0.47 } else if state == heckswarm.STATE_LAUNCHED { 0.69 } else { 1.0 }
+        let cb: f32 = if flash > 0.0 { 0.70 } else if state == heckswarm.STATE_TELEGRAPH { 0.47 } else if state == heckswarm.STATE_LAUNCHED { 0.43 } else { 1.0 }
+
+        write_sprite(mut world_out, mut world_n, x, y, sz, sz, rot, cell, flip, cr, cg, cb, 1.0)
+    }
+
+    // 6. Chainsaw orbitals
+    if w.chainsaw_level > 0 {
+        let count = 1 + w.chainsaw_level
+        let orbit_r: f32 = 78.0 + w.chainsaw_level.to_f32() * 8.0
+        let step = std.f32.TAU / count.to_f32()
+        for s in 0..count {
+            let ang = w.chainsaw_angle + step * s.to_f32()
+            write_sprite(
+                mut world_out, mut world_n,
+                w.px + ang.cos() * orbit_r, w.py + ang.sin() * orbit_r,
+                32.0, 32.0, w.time * 24.0, heckswarm.CELL_SAWBLADE, false, 1.0, 1.0, 1.0, 1.0
+            )
+        }
+    }
+
+    // 7. Player Marine
+    let p_cell = if (w.p_walk_anim.to_u64() & 1) == 0 { heckswarm.CELL_MARINE_0 } else { heckswarm.CELL_MARINE_1 }
+    let p_flip = w.p_facing_x < -0.1
+    let pr: f32 = if w.p_hurt_flash > 0.0 { 1.0 } else if w.p_dash_timer > 0.0 { 0.63 } else { 1.0 }
+    let pg: f32 = if w.p_hurt_flash > 0.0 { 0.27 } else { 1.0 }
+    let pb: f32 = if w.p_hurt_flash > 0.0 { 0.27 } else if w.p_dash_timer > 0.0 { 0.75 } else { 1.0 }
+    write_sprite(mut world_out, mut world_n, w.px, w.py, 34.0, 34.0, 0.0, p_cell, p_flip, pr, pg, pb, 1.0)
+
+    // 8. Rockets, BFG, Enemy Fireballs
+    for r_i in 0..w.rockets.len() {
+        let rk = w.rockets[r_i]
+        let ang = rk.vy.atan2(rk.vx)
+        if rk.is_bfg {
+            write_sprite(mut glow_out, mut glow_n, rk.x, rk.y, 42.0, 42.0, w.time * 8.0, heckswarm.CELL_BFG_ORB, false, 0.47, 1.0, 0.59, 1.0)
+        } else {
+            let sz: f32 = if rk.is_cluster { 18.0 } else { 26.0 }
+            let cell = if rk.is_cluster { heckswarm.CELL_MINI_ROCKET } else { heckswarm.CELL_ROCKET }
+            write_sprite(mut world_out, mut world_n, rk.x, rk.y, sz, sz, ang, cell, false, 1.0, 1.0, 1.0, 1.0)
+        }
+    }
+    for s_i in 0..w.eshots.len() {
+        let es = w.eshots[s_i]
+        if es.x < min_vx || es.x > max_vx || es.y < min_vy || es.y > max_vy { continue }
+        write_sprite(mut glow_out, mut glow_n, es.x, es.y, 18.0, 18.0, w.time * 10.0, heckswarm.CELL_FIREBALL, false, 1.0, 1.0, 1.0, 1.0)
+    }
+
+    // 9. Particles
+    for pt_i in 0..w.particles.len() {
+        let pt = w.particles[pt_i]
+        if pt.x < min_vx || pt.x > max_vx || pt.y < min_vy || pt.y > max_vy { continue }
+        let alpha = heckswarm.clamp_f32(pt.life / pt.max_life, 0.0, 1.0) * 0.92
+        write_sprite(
+            mut glow_out, mut glow_n,
+            pt.x, pt.y, pt.size, pt.size, 0.0, heckswarm.CELL_EXPLOSION, false,
+            pt.r.to_f32() / 255.0, pt.g.to_f32() / 255.0, pt.b.to_f32() / 255.0, alpha
+        )
+    }
+
+    // 10. Shockwave rings & explosion flash cores
+    for rg_i in 0..w.rings.len() {
+        let rg = w.rings[rg_i]
+        let frac = heckswarm.clamp_f32(rg.life / rg.max_life, 0.0, 1.0)
+        let alpha = frac * 0.90
+        let thick = heckswarm.clamp_f32(rg.max_radius * 0.14 * frac + 2.0, 2.0, 22.0)
+        let inner = if rg.radius > thick { rg.radius - thick } else { 0.0 }
+        let rbase = ring_n * RING_STRIDE
+        if rbase + RING_STRIDE <= rings_out.len() {
+            rings_out[rbase] = rg.x
+            rings_out[rbase + 1] = rg.y
+            rings_out[rbase + 2] = rg.radius
+            rings_out[rbase + 3] = inner
+            rings_out[rbase + 4] = rg.r.to_f32() / 255.0
+            rings_out[rbase + 5] = rg.g.to_f32() / 255.0
+            rings_out[rbase + 6] = rg.b.to_f32() / 255.0
+            rings_out[rbase + 7] = alpha
+            ring_n += 1
+        }
+        if frac > 0.55 {
+            let ca = (frac - 0.55) / 0.45 * 0.76
+            write_sprite(
+                mut glow_out, mut glow_n,
+                rg.x, rg.y, rg.max_radius * 1.45, rg.max_radius * 1.45, rg.x, heckswarm.CELL_EXPLOSION, false,
+                rg.r.to_f32() / 255.0, rg.g.to_f32() / 255.0, rg.b.to_f32() / 255.0, ca
+            )
+        }
+    }
+
+    // 11. Beams
+    for bm_i in 0..w.beams.len() {
+        let bm = w.beams[bm_i]
+        let frac = heckswarm.clamp_f32(bm.life / bm.max_life, 0.0, 1.0)
+        let bbase = beam_n * BEAM_STRIDE
+        if bbase + BEAM_STRIDE <= beams_out.len() {
+            beams_out[bbase] = bm.x1
+            beams_out[bbase + 1] = bm.y1
+            beams_out[bbase + 2] = bm.x2
+            beams_out[bbase + 3] = bm.y2
+            beams_out[bbase + 4] = bm.thick * (0.4 + 0.6 * frac)
+            beams_out[bbase + 5] = bm.r.to_f32() / 255.0
+            beams_out[bbase + 6] = bm.g.to_f32() / 255.0
+            beams_out[bbase + 7] = bm.b.to_f32() / 255.0
+            beams_out[bbase + 8] = frac
+            beam_n += 1
+        }
+    }
+
+    // 12. HUD state array (34 floats)
+    if hud_out.len() >= 34 {
+        let face_mode: f32 = if w.phase == heckswarm.PHASE_DEAD { 3.0 }
+            else if w.p_hurt_flash > 0.0 { 2.0 }
+            else if w.p_grin_timer > 0.0 { 1.0 }
+            else { 0.0 }
+        let dash_ready = 1.0 - heckswarm.clamp_f32(w.p_dash_cd / w.p_dash_cd_max, 0.0, 1.0)
+
+        hud_out[0] = floor_n.to_f32()
+        hud_out[1] = world_n.to_f32()
+        hud_out[2] = glow_n.to_f32()
+        hud_out[3] = ring_n.to_f32()
+        hud_out[4] = beam_n.to_f32()
+        hud_out[5] = cam_x
+        hud_out[6] = cam_y
+        hud_out[7] = w.phase.to_f32()
+        hud_out[8] = w.time
+        hud_out[9] = w.p_hp
+        hud_out[10] = w.p_max_hp
+        hud_out[11] = w.xp
+        hud_out[12] = w.xp_next
+        hud_out[13] = w.level.to_f32()
+        hud_out[14] = w.wave.to_f32()
+        hud_out[15] = w.ecount.to_f32()
+        hud_out[16] = w.kills.to_f32()
+        hud_out[17] = w.bowling_kills.to_f32()
+        hud_out[18] = w.peak_swarm.to_f32()
+        hud_out[19] = dash_ready
+        hud_out[20] = w.rocket_salvo.to_f32()
+        hud_out[21] = w.cluster_level.to_f32()
+        hud_out[22] = w.ssg_level.to_f32()
+        hud_out[23] = w.chainsaw_level.to_f32()
+        hud_out[24] = w.bfg_level.to_f32()
+        hud_out[25] = face_mode
+        hud_out[26] = w.hit_flash
+        hud_out[27] = if w.auto_aim { 1.0 } else { 0.0 }
+        hud_out[28] = w.draft_0.to_f32()
+        hud_out[29] = w.draft_1.to_f32()
+        hud_out[30] = w.draft_2.to_f32()
+        hud_out[31] = w.banner_timer
+        hud_out[32] = w.combo_count.to_f32()
+        hud_out[33] = w.combo_timer
+    }
+    let _ = std.hot.try_box_put<heckswarm.World>(handle, move w)
+    1
+}

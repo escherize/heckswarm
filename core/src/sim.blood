@@ -1,0 +1,1006 @@
+namespace heckswarm
+
+pub fn create_world(seed: u32) -> World {
+    let ex = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let ey = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let evx = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let evy = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let ehp = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let emax_hp = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let etimer = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let eflash = Vec.with_capacity<f32>(MAX_ENEMIES)
+    let ekind = Vec.with_capacity<u8>(MAX_ENEMIES)
+    let estate = Vec.with_capacity<u8>(MAX_ENEMIES)
+    let eflank = Vec.with_capacity<i8>(MAX_ENEMIES)
+    let grid_next = Vec.with_capacity<i32>(MAX_ENEMIES)
+
+    for _ in 0..MAX_ENEMIES {
+        ex.push(0.0)
+        ey.push(0.0)
+        evx.push(0.0)
+        evy.push(0.0)
+        ehp.push(0.0)
+        emax_hp.push(1.0)
+        etimer.push(0.0)
+        eflash.push(0.0)
+        ekind.push(KIND_IMP)
+        estate.push(STATE_CHASE)
+        eflank.push(1)
+        grid_next.push(-1)
+    }
+
+    let grid_head = Vec.with_capacity<i32>(GRID_CELLS)
+    for _ in 0..GRID_CELLS {
+        grid_head.push(-1)
+    }
+
+    // 12 volcanic Hell Foundry pillars arranged in inner & outer rings
+    let pillars = Vec.with_capacity<Pillar>(12)
+    for k in 0..4 {
+        let ang = k.to_f32() * std.f32.HALF_PI + 0.785398
+        pillars.push(Pillar {
+            x: ARENA_HALF + ang.cos() * 520.0
+            y: ARENA_HALF + ang.sin() * 520.0
+            radius: 38.0
+        })
+    }
+    for k in 0..8 {
+        let ang = k.to_f32() * (std.f32.TAU / 8.0)
+        pillars.push(Pillar {
+            x: ARENA_HALF + ang.cos() * 1180.0
+            y: ARENA_HALF + ang.sin() * 1180.0
+            radius: 44.0
+        })
+    }
+
+    World {
+        phase: PHASE_TITLE
+        time: 0.0
+        rng: rng_new(seed)
+
+        px: ARENA_HALF
+        py: ARENA_HALF
+        pvx: 0.0
+        pvy: 0.0
+        p_facing_x: 1.0
+        p_facing_y: 0.0
+        p_hp: 100.0
+        p_max_hp: 100.0
+        p_speed: 310.0
+        p_invuln: 0.0
+        p_hurt_flash: 0.0
+        p_grin_timer: 0.0
+        p_walk_anim: 0.0
+        p_dash_cd: 0.0
+        p_dash_cd_max: 1.35
+        p_dash_timer: 0.0
+        p_dash_vx: 0.0
+        p_dash_vy: 0.0
+
+        xp: 0.0
+        xp_next: 45.0
+        level: 1
+        kills: 0
+        bowling_kills: 0
+        peak_swarm: 0
+        magnet_range: 155.0
+        auto_aim: false
+
+        rocket_cd: 0.15
+        rocket_rate: 0.42
+        rocket_salvo: 1
+        rocket_blast_rad: 150.0
+        rocket_knockback: 820.0
+        rocket_damage: 42.0
+        cluster_level: 0
+
+        ssg_level: 0
+        ssg_cd: 0.6
+        chainsaw_level: 0
+        chainsaw_angle: 0.0
+        bfg_level: 0
+        bfg_cd: 1.5
+
+        draft_0: UPG_SALVO
+        draft_1: UPG_WARHEAD
+        draft_2: UPG_CLUSTER
+
+        wave: 1
+        spawn_accum: 0.0
+        banner_text: "WAVE 1: IMP FLOOD"
+        banner_timer: 3.0
+        combo_count: 0
+        combo_timer: 0.0
+        combo_text: ""
+
+        cam_x: ARENA_HALF
+        cam_y: ARENA_HALF
+        shake: 0.0
+        hit_flash: 0.0
+
+        ecount: 0
+        ex, ey, evx, evy, ehp, emax_hp, etimer, eflash, ekind, estate, eflank
+        grid_head, grid_next
+
+        pillars
+        rockets: Vec.with_capacity<Rocket>(MAX_ROCKETS)
+        eshots: Vec.with_capacity<EnemyShot>(MAX_ESHOTS)
+        gems: Vec.with_capacity<Gem>(MAX_GEMS)
+        pickups: Vec.with_capacity<Pickup>(MAX_PICKUPS)
+        decals: Vec.with_capacity<Decal>(MAX_DECALS)
+        decal_cursor: 0
+        particles: Vec.with_capacity<Particle>(MAX_PARTICLES)
+        rings: Vec.with_capacity<BlastRing>(MAX_RINGS)
+        beams: Vec.with_capacity<BeamFx>(MAX_BEAMS)
+        sfx: empty_sfx_events()
+    }
+}
+
+pub fn spawn_enemy(mut w: World, kind: u8, x: f32, y: f32) -> bool {
+    if w.ecount >= MAX_ENEMIES { return false }
+    let idx = w.ecount
+    w.ecount += 1
+
+    let cx = clamp_f32(x, ARENA_MARGIN + 8.0, ARENA_SIZE - ARENA_MARGIN - 8.0)
+    let cy = clamp_f32(y, ARENA_MARGIN + 8.0, ARENA_SIZE - ARENA_MARGIN - 8.0)
+
+    let wave_scale = 1.0 + (w.wave.to_f32() - 1.0) * 0.14
+    let hp: f32 = if kind == KIND_IMP { 20.0 * wave_scale }
+        else if kind == KIND_SOUL { 18.0 * wave_scale }
+        else if kind == KIND_PINKY { 64.0 * wave_scale }
+        else if kind == KIND_CACO { 72.0 * wave_scale }
+        else { 420.0 * wave_scale }
+
+    w.ex[idx] = cx
+    w.ey[idx] = cy
+    w.evx[idx] = 0.0
+    w.evy[idx] = 0.0
+    w.ehp[idx] = hp
+    w.emax_hp[idx] = hp
+    w.etimer[idx] = rng_range(mut w.rng, 0.2, 2.2)
+    w.eflash[idx] = 0.0
+    w.ekind[idx] = kind
+    w.estate[idx] = STATE_CHASE
+    w.eflank[idx] = if (rng_next_u32(mut w.rng) & 1) == 0 { 1 } else { -1 }
+    true
+}
+
+pub fn spawn_ring_around_player(mut w: World, count: u64, kind: u8, min_r: f32, max_r: f32) {
+    for _ in 0..count {
+        if w.ecount >= MAX_ENEMIES { break }
+        let ang = rng_range(mut w.rng, 0.0, std.f32.TAU)
+        let rad = rng_range(mut w.rng, min_r, max_r)
+        let sx = w.px + ang.cos() * rad
+        let sy = w.py + ang.sin() * rad
+        let _ = spawn_enemy(mut w, kind, sx, sy)
+    }
+}
+
+pub fn start_new_run(mut w: World) {
+    w.phase = PHASE_PLAYING
+    w.time = 0.0
+    w.px = ARENA_HALF
+    w.py = ARENA_HALF
+    w.pvx = 0.0
+    w.pvy = 0.0
+    w.p_facing_x = 1.0
+    w.p_facing_y = 0.0
+    w.p_hp = 100.0
+    w.p_max_hp = 100.0
+    w.p_speed = 310.0
+    w.p_invuln = 0.8
+    w.p_hurt_flash = 0.0
+    w.p_grin_timer = 0.6
+    w.p_dash_cd = 0.0
+    w.p_dash_cd_max = 1.35
+    w.p_dash_timer = 0.0
+
+    w.xp = 0.0
+    w.xp_next = 45.0
+    w.level = 1
+    w.kills = 0
+    w.bowling_kills = 0
+    w.peak_swarm = 0
+    w.magnet_range = 155.0
+
+    w.rocket_cd = 0.12
+    w.rocket_rate = 0.42
+    w.rocket_salvo = 1
+    w.rocket_blast_rad = 150.0
+    w.rocket_knockback = 820.0
+    w.rocket_damage = 42.0
+    w.cluster_level = 0
+    w.ssg_level = 0
+    w.ssg_cd = 0.6
+    w.chainsaw_level = 0
+    w.bfg_level = 0
+    w.bfg_cd = 1.5
+
+    w.wave = 1
+    w.spawn_accum = 0.0
+    w.banner_text = "WAVE 1: IMP FLOOD"
+    w.banner_timer = 2.8
+    w.combo_count = 0
+    w.combo_timer = 0.0
+    w.combo_text = ""
+
+    w.cam_x = w.px
+    w.cam_y = w.py
+    w.shake = 0.0
+    w.hit_flash = 0.0
+
+    w.ecount = 0
+    w.rockets.clear()
+    w.eshots.clear()
+    w.gems.clear()
+    w.pickups.clear()
+    w.decals.clear()
+    w.decal_cursor = 0
+    w.particles.clear()
+    w.rings.clear()
+    w.beams.clear()
+
+    // Instant fast-paced start: 420 swarming demons pouring in from every angle!
+    spawn_ring_around_player(mut w, 380, KIND_IMP, 340.0, 920.0)
+    spawn_ring_around_player(mut w, 30, KIND_PINKY, 480.0, 920.0)
+    spawn_ring_around_player(mut w, 12, KIND_SOUL, 440.0, 860.0)
+    rebuild_spatial_grid(mut w)
+}
+
+pub fn rebuild_spatial_grid(mut w: World) {
+    for c in 0..GRID_CELLS {
+        w.grid_head[c] = -1
+    }
+    for i in 0..w.ecount {
+        let cx = clamp_f32(w.ex[i] * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cy = clamp_f32(w.ey[i] * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cell = (cy * GRID_DIM + cx).to_u64()
+        w.grid_next[i] = w.grid_head[cell]
+        w.grid_head[cell] = i.to_i32()
+    }
+}
+
+pub fn compact_dead_enemies(mut w: World) {
+    let i: u64 = 0
+    while i < w.ecount {
+        if w.ehp[i] <= 0.0 {
+            let last = w.ecount - 1
+            if i != last {
+                w.ex[i] = w.ex[last]
+                w.ey[i] = w.ey[last]
+                w.evx[i] = w.evx[last]
+                w.evy[i] = w.evy[last]
+                w.ehp[i] = w.ehp[last]
+                w.emax_hp[i] = w.emax_hp[last]
+                w.etimer[i] = w.etimer[last]
+                w.eflash[i] = w.eflash[last]
+                w.ekind[i] = w.ekind[last]
+                w.estate[i] = w.estate[last]
+                w.eflank[i] = w.eflank[last]
+            }
+            w.ecount = last
+        } else {
+            i += 1
+        }
+    }
+}
+
+pub fn roll_upgrade_draft(mut w: World) {
+    let a = rng_u64(mut w.rng, UPG_COUNT).to_u8()
+    let b = rng_u64(mut w.rng, UPG_COUNT).to_u8()
+    while b == a {
+        b = rng_u64(mut w.rng, UPG_COUNT).to_u8()
+    }
+    let c = rng_u64(mut w.rng, UPG_COUNT).to_u8()
+    while c == a || c == b {
+        c = rng_u64(mut w.rng, UPG_COUNT).to_u8()
+    }
+    w.draft_0 = a
+    w.draft_1 = b
+    w.draft_2 = c
+}
+
+pub fn apply_upgrade(mut w: World, upg: u8) {
+    if upg == UPG_SALVO {
+        w.rocket_salvo += 1
+        w.rocket_rate = w.rocket_rate * 0.90
+        if w.rocket_rate < 0.14 { w.rocket_rate = 0.14 }
+    } else if upg == UPG_WARHEAD {
+        w.rocket_blast_rad += 34.0
+        w.rocket_knockback += 240.0
+        w.rocket_damage += 18.0
+    } else if upg == UPG_CLUSTER {
+        w.cluster_level += 1
+    } else if upg == UPG_SHOTGUN {
+        w.ssg_level += 1
+        w.ssg_cd = 0.15
+    } else if upg == UPG_CHAINSAW {
+        w.chainsaw_level += 1
+    } else if upg == UPG_BFG {
+        w.bfg_level += 1
+        w.bfg_cd = 0.3
+    } else if upg == UPG_BOOTS {
+        w.p_speed += 48.0
+        w.p_dash_cd_max = w.p_dash_cd_max * 0.84
+        if w.p_dash_cd_max < 0.45 { w.p_dash_cd_max = 0.45 }
+    } else if upg == UPG_MAGNET {
+        w.magnet_range += 75.0
+        w.p_max_hp += 25.0
+        w.p_hp = clamp_f32(w.p_hp + 35.0, 0.0, w.p_max_hp)
+    }
+    w.phase = PHASE_PLAYING
+    w.p_grin_timer = 1.1
+}
+
+pub fn upgrade_title(upg: u8) -> str {
+    if upg == UPG_SALVO { "HECKFIRE SALVO" }
+    else if upg == UPG_WARHEAD { "MEGA WARHEAD" }
+    else if upg == UPG_CLUSTER { "CLUSTER BOMBS" }
+    else if upg == UPG_SHOTGUN { "SUPER SHOTGUN" }
+    else if upg == UPG_CHAINSAW { "CHAINSAW ORBIT" }
+    else if upg == UPG_BFG { "BFG-9000 ORB" }
+    else if upg == UPG_BOOTS { "PRAETOR BOOTS" }
+    else { "ARGENT MAGNET" }
+}
+
+pub fn upgrade_desc(upg: u8) -> str {
+    if upg == UPG_SALVO { "+1 Rocket per shot & +10% fire rate" }
+    else if upg == UPG_WARHEAD { "+34px blast radius, +240 knockback, +18 dmg" }
+    else if upg == UPG_CLUSTER { "Rockets split into explosive mini-rockets" }
+    else if upg == UPG_SHOTGUN { "Auto-fire brutal cone blast w/ knockback" }
+    else if upg == UPG_CHAINSAW { "+1 spinning blood sawblade around you" }
+    else if upg == UPG_BFG { "Giant plasma sphere zapping tendrils" }
+    else if upg == UPG_BOOTS { "+48 move speed & faster Dash shockwave" }
+    else { "+75 XP vacuum range, +25 Max HP & heal" }
+}
+
+priv fn step_wave_director(mut w: World, dt: f32, surge: bool) {
+    if surge {
+        // Instant +1,500 demon surge on H key!
+        spawn_ring_around_player(mut w, 1050, KIND_IMP, 440.0, 1180.0)
+        spawn_ring_around_player(mut w, 200, KIND_PINKY, 500.0, 1120.0)
+        spawn_ring_around_player(mut w, 180, KIND_SOUL, 460.0, 1060.0)
+        spawn_ring_around_player(mut w, 60, KIND_CACO, 520.0, 1080.0)
+        spawn_ring_around_player(mut w, 10, KIND_BARON, 580.0, 1120.0)
+        w.banner_text = "HORDE SURGE! +1,500 DEMONS!"
+        w.banner_timer = 2.4
+        if w.shake < 12.0 { w.shake = 12.0 }
+    }
+
+    // Advance waves every 15 seconds for blistering pacing
+    let target_wave = (w.time / 15.0).to_u32() + 1
+    if target_wave > w.wave {
+        w.wave = target_wave
+        if w.wave == 2 {
+            w.banner_text = "WAVE 2: PINKY STAMPEDE!"
+            spawn_ring_around_player(mut w, 450, KIND_IMP, 460.0, 1040.0)
+            spawn_ring_around_player(mut w, 140, KIND_PINKY, 500.0, 1040.0)
+        } else if w.wave == 3 {
+            w.banner_text = "WAVE 3: CACODEMON RING!"
+            spawn_ring_around_player(mut w, 700, KIND_IMP, 480.0, 1100.0)
+            spawn_ring_around_player(mut w, 90, KIND_CACO, 520.0, 1060.0)
+            spawn_ring_around_player(mut w, 120, KIND_PINKY, 520.0, 1060.0)
+        } else if w.wave == 4 {
+            w.banner_text = "WAVE 4: LOST SOUL CYCLONE!"
+            spawn_ring_around_player(mut w, 900, KIND_IMP, 480.0, 1150.0)
+            spawn_ring_around_player(mut w, 360, KIND_SOUL, 460.0, 1050.0)
+        } else if w.wave == 5 {
+            w.banner_text = "WAVE 5: BARON LEGION!"
+            spawn_ring_around_player(mut w, 1200, KIND_IMP, 480.0, 1200.0)
+            spawn_ring_around_player(mut w, 180, KIND_PINKY, 520.0, 1150.0)
+            spawn_ring_around_player(mut w, 12, KIND_BARON, 560.0, 1050.0)
+        } else {
+            w.banner_text = "WAVE ${w.wave}: ENDLESS HECKSWARM!"
+            spawn_ring_around_player(mut w, 1400, KIND_IMP, 480.0, 1240.0)
+            spawn_ring_around_player(mut w, 240, KIND_PINKY, 520.0, 1180.0)
+            spawn_ring_around_player(mut w, 220, KIND_SOUL, 480.0, 1140.0)
+            spawn_ring_around_player(mut w, 80, KIND_CACO, 540.0, 1180.0)
+            spawn_ring_around_player(mut w, 14, KIND_BARON, 580.0, 1180.0)
+        }
+        w.banner_timer = 2.8
+    }
+
+    // Continuous 100x pressure target: ramps rapidly from 600 -> 2,000 -> 5,000 -> 12,000+ active demons!
+    let target_pop: u64 = 500 + w.wave.to_u64() * 1400
+    let cap_pop: u64 = if target_pop > 14000 { 14000 } else { target_pop }
+    if w.ecount < cap_pop {
+        let rate: f32 = 95.0 + w.wave.to_f32() * 95.0
+        w.spawn_accum += rate * dt
+        let to_spawn = w.spawn_accum.to_u64()
+        if to_spawn > 0 {
+            w.spawn_accum -= to_spawn.to_f32()
+            let batch = if to_spawn > 180 { 180 } else { to_spawn }
+            for _ in 0..batch {
+                if w.ecount >= MAX_ENEMIES { break }
+                let roll = rng_u64(mut w.rng, 100)
+                let kind: u8 = if w.wave >= 5 && roll == 0 { KIND_BARON }
+                    else if w.wave >= 3 && roll < 7 { KIND_CACO }
+                    else if w.wave >= 4 && roll < 22 { KIND_SOUL }
+                    else if w.wave >= 2 && roll < 34 { KIND_PINKY }
+                    else { KIND_IMP }
+                let ang = rng_range(mut w.rng, 0.0, std.f32.TAU)
+                let rad = rng_range(mut w.rng, 520.0, 1080.0)
+                let _ = spawn_enemy(mut w, kind, w.px + ang.cos() * rad, w.py + ang.sin() * rad)
+            }
+        }
+    }
+
+    if w.ecount > w.peak_swarm {
+        w.peak_swarm = w.ecount
+    }
+}
+
+priv fn step_enemies(mut w: World, dt: f32) {
+    let px = w.px
+    let py = w.py
+    let t = w.time
+    let player_hit_dmg: f32 = 0.0
+
+    for i in 0..w.ecount {
+        if w.ehp[i] <= 0.0 { continue }
+
+        let x = w.ex[i]
+        let y = w.ey[i]
+        let vx = w.evx[i]
+        let vy = w.evy[i]
+        let kind = w.ekind[i]
+        let state = w.estate[i]
+        let timer = w.etimer[i]
+        let flash = w.eflash[i]
+        if flash > 0.0 {
+            flash -= dt
+            if flash < 0.0 { flash = 0.0 }
+        }
+
+        let to_px = px - x
+        let to_py = py - y
+        let dist2 = to_px * to_px + to_py * to_py
+        let dist = if dist2 > 0.01 { dist2.sqrt() } else { 0.1 }
+        let dir_x = to_px / dist
+        let dir_y = to_py / dist
+
+        // Local spatial cell query: boids separation/alignment + Baron frenzy + Domino Bowling!
+        let cx = clamp_f32(x * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cy = clamp_f32(y * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cell = (cy * GRID_DIM + cx).to_u64()
+
+        let sep_x: f32 = 0.0
+        let sep_y: f32 = 0.0
+        let ali_x: f32 = 0.0
+        let ali_y: f32 = 0.0
+        let n_cnt: i32 = 0
+        let baron_near = false
+        let speed2 = vx * vx + vy * vy
+        let is_bowling_missile = state == STATE_LAUNCHED && speed2 > 220.0 * 220.0
+
+        let cur = w.grid_head[cell]
+        while cur >= 0 && n_cnt < 6 {
+            let j = cur.to_u64()
+            cur = w.grid_next[j]
+            if j == i || w.ehp[j] <= 0.0 { continue }
+
+            let ox = x - w.ex[j]
+            let oy = y - w.ey[j]
+            let od2 = ox * ox + oy * oy
+
+            if w.ekind[j] == KIND_BARON {
+                baron_near = true
+            }
+
+            // DOMINO BOWLING: Launched flying demons slam into stationary demons behind them!
+            if is_bowling_missile && od2 < 24.0 * 24.0 && w.estate[j] != STATE_LAUNCHED {
+                let transfer_m = enemy_mass(kind) / enemy_mass(w.ekind[j])
+                let factor = clamp_f32(0.58 * transfer_m, 0.25, 0.92)
+                w.evx[j] = w.evx[j] * 0.2 + vx * factor
+                w.evy[j] = w.evy[j] * 0.2 + vy * factor
+                w.estate[j] = STATE_LAUNCHED
+                w.etimer[j] = 0.34
+                w.eflash[j] = 0.14
+                let crush = speed2.sqrt() * 0.068
+                w.ehp[j] = w.ehp[j] - crush
+                if w.ehp[j] <= 0.0 {
+                    kill_enemy_at(mut w, j, true)
+                }
+                // Slight momentum damping on the flying bowling ball
+                vx = vx * 0.84
+                vy = vy * 0.84
+            } else if od2 < 22.0 * 22.0 && od2 > 0.01 {
+                let inv_d = 1.0 / (od2.sqrt() + 1.0)
+                sep_x += ox * inv_d
+                sep_y += oy * inv_d
+            }
+
+            ali_x += w.evx[j]
+            ali_y += w.evy[j]
+            n_cnt += 1
+        }
+
+        if state == STATE_LAUNCHED {
+            // Knocked-back flight with air drag
+            let drag = 1.0 - 3.2 * dt
+            let d = if drag < 0.2 { 0.2 } else { drag }
+            vx = vx * d
+            vy = vy * d
+            timer -= dt
+            if timer <= 0.0 || (vx * vx + vy * vy) < 120.0 * 120.0 {
+                state = STATE_CHASE
+                timer = 0.6
+            }
+        } else if kind == KIND_IMP {
+            // SWARMING BOIDS + DUAL-SPIRAL PINCER ENCIRCLEMENT!
+            let base_spd: f32 = if baron_near { 245.0 } else { 188.0 }
+            let flank = w.eflank[i].to_f32()
+            // Spiral harder at mid-range, dive straight when close
+            let swirl: f32 = if dist > 90.0 && dist < 440.0 { 0.42 * flank } else { 0.08 * flank }
+            let steer_x = dir_x - dir_y * swirl
+            let steer_y = dir_y + dir_x * swirl
+            let des_vx = steer_x * base_spd + sep_x * 210.0
+            let des_vy = steer_y * base_spd + sep_y * 210.0
+            if n_cnt > 0 {
+                let inv_n = 0.18 / n_cnt.to_f32()
+                vx = vx + (des_vx + ali_x * inv_n - vx) * (5.5 * dt)
+                vy = vy + (des_vy + ali_y * inv_n - vy) * (5.5 * dt)
+            } else {
+                vx = vx + (des_vx - vx) * (6.0 * dt)
+                vy = vy + (des_vy - vy) * (6.0 * dt)
+            }
+        } else if kind == KIND_PINKY {
+            // STAMPEDE CHARGER: approach -> telegraph glow -> high-speed lunge!
+            if state == STATE_TELEGRAPH {
+                vx = vx * (1.0 - 8.0 * dt)
+                vy = vy * (1.0 - 8.0 * dt)
+                timer -= dt
+                if timer <= 0.0 {
+                    state = STATE_CHARGE
+                    timer = 0.65
+                    vx = dir_x * 570.0
+                    vy = dir_y * 570.0
+                }
+            } else if state == STATE_CHARGE {
+                vx = vx * (1.0 - 0.65 * dt)
+                vy = vy * (1.0 - 0.65 * dt)
+                timer -= dt
+                if timer <= 0.0 {
+                    state = STATE_CHASE
+                    timer = 1.6
+                }
+            } else {
+                timer -= dt
+                let des_vx = dir_x * 165.0 + sep_x * 180.0
+                let des_vy = dir_y * 165.0 + sep_y * 180.0
+                vx = vx + (des_vx - vx) * (5.0 * dt)
+                vy = vy + (des_vy - vy) * (5.0 * dt)
+                if dist < 340.0 && timer <= 0.0 {
+                    state = STATE_TELEGRAPH
+                    timer = 0.40
+                }
+            }
+        } else if kind == KIND_CACO {
+            // ORBITAL ARTILLERY: holds a ring at ~300px, strafes, shoots plasma fireballs!
+            let flank = w.eflank[i].to_f32()
+            let radial: f32 = if dist > 330.0 { 1.0 } else if dist < 240.0 { -0.75 } else { 0.0 }
+            let des_vx = (dir_x * radial - dir_y * 0.85 * flank) * 145.0 + sep_x * 160.0
+            let des_vy = (dir_y * radial + dir_x * 0.85 * flank) * 145.0 + sep_y * 160.0
+            vx = vx + (des_vx - vx) * (4.0 * dt)
+            vy = vy + (des_vy - vy) * (4.0 * dt)
+
+            timer -= dt
+            if timer <= 0.0 && dist < 560.0 {
+                timer = rng_range(mut w.rng, 2.2, 3.4)
+                if w.eshots.len() < MAX_ESHOTS {
+                    w.eshots.push(EnemyShot {
+                        x, y
+                        vx: dir_x * 260.0
+                        vy: dir_y * 260.0
+                        life: 2.8
+                        damage: 10.0
+                    })
+                }
+            }
+        } else if kind == KIND_SOUL {
+            // WEAVING KAMIKAZE FLOCK: high-speed sinusoidal darting skulls
+            let flank = w.eflank[i].to_f32()
+            let weave = (t * 6.5 + i.to_f32() * 0.37).sin() * 0.85 * flank
+            let des_vx = (dir_x - dir_y * weave) * 265.0 + sep_x * 160.0
+            let des_vy = (dir_y + dir_x * weave) * 265.0 + sep_y * 160.0
+            vx = vx + (des_vx - vx) * (6.5 * dt)
+            vy = vy + (des_vy - vy) * (6.5 * dt)
+        } else {
+            // BARON OF HELL: relentless armored commander
+            let des_vx = dir_x * 128.0 + sep_x * 110.0
+            let des_vy = dir_y * 128.0 + sep_y * 110.0
+            vx = vx + (des_vx - vx) * (3.5 * dt)
+            vy = vy + (des_vy - vy) * (3.5 * dt)
+        }
+
+        // Integrate position
+        x += vx * dt
+        y += vy * dt
+
+        // Arena wall bounce + wall-slam shatter damage if launched!
+        let wall_hit = false
+        if x < ARENA_MARGIN {
+            x = ARENA_MARGIN
+            vx = abs_f32(vx) * 0.5
+            wall_hit = true
+        } else if x > ARENA_SIZE - ARENA_MARGIN {
+            x = ARENA_SIZE - ARENA_MARGIN
+            vx = -abs_f32(vx) * 0.5
+            wall_hit = true
+        }
+        if y < ARENA_MARGIN {
+            y = ARENA_MARGIN
+            vy = abs_f32(vy) * 0.5
+            wall_hit = true
+        } else if y > ARENA_SIZE - ARENA_MARGIN {
+            y = ARENA_SIZE - ARENA_MARGIN
+            vy = -abs_f32(vy) * 0.5
+            wall_hit = true
+        }
+
+        // Pillar collision (demons flow around pillars; launched demons slam into them!)
+        let er = enemy_radius(kind)
+        for p_idx in 0..w.pillars.len() {
+            let pil = w.pillars[p_idx]
+            let pdx = x - pil.x
+            let pdy = y - pil.y
+            let min_d = pil.radius + er
+            let pd2 = pdx * pdx + pdy * pdy
+            if pd2 < min_d * min_d && pd2 > 0.01 {
+                let pd = pd2.sqrt()
+                let nx = pdx / pd
+                let ny = pdy / pd
+                x = pil.x + nx * min_d
+                y = pil.y + ny * min_d
+                if state == STATE_LAUNCHED {
+                    wall_hit = true
+                    vx = nx * 160.0
+                    vy = ny * 160.0
+                }
+            }
+        }
+
+        w.ex[i] = x
+        w.ey[i] = y
+        w.evx[i] = vx
+        w.evy[i] = vy
+        w.estate[i] = state
+        w.etimer[i] = timer
+        w.eflash[i] = flash
+
+        if wall_hit && is_bowling_missile {
+            w.ehp[i] = w.ehp[i] - 32.0
+            if w.ehp[i] <= 0.0 {
+                kill_enemy_at(mut w, i, true)
+                continue
+            }
+        }
+
+        // Player contact damage
+        let hit_r = er + 11.0
+        if dist2 < hit_r * hit_r {
+            let cdmg: f32 = if kind == KIND_BARON { 24.0 }
+                else if kind == KIND_PINKY { 14.0 }
+                else { 8.0 }
+            if cdmg > player_hit_dmg {
+                player_hit_dmg = cdmg
+            }
+        }
+    }
+
+    if player_hit_dmg > 0.0 && w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
+        w.p_hp -= player_hit_dmg
+        w.p_invuln = 0.42
+        w.p_hurt_flash = 0.35
+        w.hit_flash = 0.32
+        if w.shake < 11.0 { w.shake = 11.0 }
+        w.sfx.hurt = true
+        if w.p_hp <= 0.0 {
+            w.p_hp = 0.0
+            w.phase = PHASE_DEAD
+        }
+    }
+}
+
+priv fn step_enemy_shots(mut w: World, dt: f32) {
+    let i: u64 = 0
+    while i < w.eshots.len() {
+        let s = w.eshots[i]
+        s.life -= dt
+        s.x += s.vx * dt
+        s.y += s.vy * dt
+
+        let dead = s.life <= 0.0
+            || s.x < ARENA_MARGIN
+            || s.x > ARENA_SIZE - ARENA_MARGIN
+            || s.y < ARENA_MARGIN
+            || s.y > ARENA_SIZE - ARENA_MARGIN
+
+        if !dead {
+            let dx = s.x - w.px
+            let dy = s.y - w.py
+            if dx * dx + dy * dy < 17.0 * 17.0 {
+                dead = true
+                if w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
+                    w.p_hp -= s.damage
+                    w.p_invuln = 0.35
+                    w.p_hurt_flash = 0.32
+                    w.hit_flash = 0.28
+                    if w.shake < 9.0 { w.shake = 9.0 }
+                    w.sfx.hurt = true
+                    if w.p_hp <= 0.0 {
+                        w.p_hp = 0.0
+                        w.phase = PHASE_DEAD
+                    }
+                }
+            }
+        }
+
+        if dead {
+            let last = w.eshots.len() - 1
+            if i != last { w.eshots[i] = w.eshots[last] }
+            w.eshots.truncate(last)
+        } else {
+            w.eshots[i] = s
+            i += 1
+        }
+    }
+}
+
+priv fn step_gems_and_pickups(mut w: World, dt: f32) {
+    let mag2 = w.magnet_range * w.magnet_range
+    let i: u64 = 0
+    while i < w.gems.len() {
+        let g = w.gems[i]
+        let dx = w.px - g.x
+        let dy = w.py - g.y
+        let d2 = dx * dx + dy * dy
+
+        if d2 < mag2 {
+            g.magnetized = true
+        }
+        if g.magnetized {
+            let d = if d2 > 0.1 { d2.sqrt() } else { 0.1 }
+            let spd: f32 = 620.0
+            g.vx = (dx / d) * spd
+            g.vy = (dy / d) * spd
+            g.x += g.vx * dt
+            g.y += g.vy * dt
+        }
+
+        if d2 < 24.0 * 24.0 {
+            w.xp += g.value
+            w.sfx.xp = true
+            let last = w.gems.len() - 1
+            if i != last { w.gems[i] = w.gems[last] }
+            w.gems.truncate(last)
+        } else {
+            w.gems[i] = g
+            i += 1
+        }
+    }
+
+    // Medkits
+    let p_i: u64 = 0
+    while p_i < w.pickups.len() {
+        let pk = w.pickups[p_i]
+        pk.life -= dt
+        let dx = w.px - pk.x
+        let dy = w.py - pk.y
+        let taken = dx * dx + dy * dy < 32.0 * 32.0
+        if taken {
+            w.p_hp = clamp_f32(w.p_hp + pk.heal, 0.0, w.p_max_hp)
+            w.sfx.xp = true
+        }
+        if taken || pk.life <= 0.0 {
+            let last = w.pickups.len() - 1
+            if p_i != last { w.pickups[p_i] = w.pickups[last] }
+            w.pickups.truncate(last)
+        } else {
+            w.pickups[p_i] = pk
+            p_i += 1
+        }
+    }
+
+    // Level-up check!
+    if w.xp >= w.xp_next && w.phase == PHASE_PLAYING {
+        w.xp -= w.xp_next
+        w.level += 1
+        w.xp_next = w.xp_next * 1.28 + 30.0
+        roll_upgrade_draft(mut w)
+        w.phase = PHASE_LEVELUP
+        w.sfx.level_up = true
+    }
+}
+
+priv fn step_fx(mut w: World, dt: f32) {
+    let i: u64 = 0
+    while i < w.particles.len() {
+        let p = w.particles[i]
+        p.life -= dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.vx = p.vx * (1.0 - 4.0 * dt)
+        p.vy = p.vy * (1.0 - 4.0 * dt)
+        if p.life <= 0.0 {
+            let last = w.particles.len() - 1
+            if i != last { w.particles[i] = w.particles[last] }
+            w.particles.truncate(last)
+        } else {
+            w.particles[i] = p
+            i += 1
+        }
+    }
+
+    let r_i: u64 = 0
+    while r_i < w.rings.len() {
+        let r = w.rings[r_i]
+        r.life -= dt
+        let u = 1.0 - clamp_f32(r.life / r.max_life, 0.0, 1.0)
+        // Fast ease-out expansion
+        let ease = 1.0 - (1.0 - u) * (1.0 - u)
+        r.radius = r.max_radius * ease
+        if r.life <= 0.0 {
+            let last = w.rings.len() - 1
+            if r_i != last { w.rings[r_i] = w.rings[last] }
+            w.rings.truncate(last)
+        } else {
+            w.rings[r_i] = r
+            r_i += 1
+        }
+    }
+
+    let b_i: u64 = 0
+    while b_i < w.beams.len() {
+        let b = w.beams[b_i]
+        b.life -= dt
+        if b.life <= 0.0 {
+            let last = w.beams.len() - 1
+            if b_i != last { w.beams[b_i] = w.beams[last] }
+            w.beams.truncate(last)
+        } else {
+            w.beams[b_i] = b
+            b_i += 1
+        }
+    }
+}
+
+pub fn step_world(mut w: World, inp: InputState, dt: f32) {
+    w.sfx = empty_sfx_events()
+
+    if inp.toggle_auto_aim {
+        w.auto_aim = !w.auto_aim
+    }
+
+    if w.phase == PHASE_LEVELUP {
+        if inp.pick_choice == 0 {
+            apply_upgrade(mut w, w.draft_0)
+        } else if inp.pick_choice == 1 {
+            apply_upgrade(mut w, w.draft_1)
+        } else if inp.pick_choice == 2 {
+            apply_upgrade(mut w, w.draft_2)
+        }
+        return
+    }
+
+    if w.phase != PHASE_PLAYING {
+        return
+    }
+
+    w.time += dt
+    if w.p_invuln > 0.0 { w.p_invuln -= dt }
+    if w.p_hurt_flash > 0.0 { w.p_hurt_flash -= dt }
+    if w.p_grin_timer > 0.0 { w.p_grin_timer -= dt }
+    if w.hit_flash > 0.0 { w.hit_flash -= dt }
+    if w.banner_timer > 0.0 { w.banner_timer -= dt }
+    if w.combo_timer > 0.0 {
+        w.combo_timer -= dt
+        if w.combo_timer <= 0.0 {
+            w.combo_count = 0
+            w.combo_text = ""
+        }
+    }
+    w.shake = w.shake * (1.0 - 10.0 * dt)
+    if w.shake < 0.1 { w.shake = 0.0 }
+
+    // Player movement + Dash!
+    let mx = inp.move_x
+    let my = inp.move_y
+    let mlen = (mx * mx + my * my).sqrt()
+    if mlen > 0.01 {
+        mx = mx / mlen
+        my = my / mlen
+        w.p_facing_x = mx
+        w.p_facing_y = my
+        w.p_walk_anim += dt * 11.0
+    }
+
+    if w.p_dash_cd > 0.0 { w.p_dash_cd -= dt }
+    if inp.dash_pressed && w.p_dash_cd <= 0.0 {
+        w.p_dash_cd = w.p_dash_cd_max
+        w.p_dash_timer = 0.17
+        let dx = if mlen > 0.01 { mx } else { w.p_facing_x }
+        let dy = if mlen > 0.01 { my } else { w.p_facing_y }
+        w.p_dash_vx = dx * 1020.0
+        w.p_dash_vy = dy * 1020.0
+        w.sfx.dash = true
+        rebuild_spatial_grid(mut w)
+        trigger_dash_shove(mut w)
+    }
+
+    if w.p_dash_timer > 0.0 {
+        w.p_dash_timer -= dt
+        w.pvx = w.p_dash_vx
+        w.pvy = w.p_dash_vy
+    } else {
+        w.pvx = mx * w.p_speed
+        w.pvy = my * w.p_speed
+    }
+
+    w.px = clamp_f32(w.px + w.pvx * dt, ARENA_MARGIN + 14.0, ARENA_SIZE - ARENA_MARGIN - 14.0)
+    w.py = clamp_f32(w.py + w.pvy * dt, ARENA_MARGIN + 14.0, ARENA_SIZE - ARENA_MARGIN - 14.0)
+
+    // Keep player outside volcanic pillars
+    for p_idx in 0..w.pillars.len() {
+        let pil = w.pillars[p_idx]
+        let dx = w.px - pil.x
+        let dy = w.py - pil.y
+        let min_d = pil.radius + 14.0
+        let d2 = dx * dx + dy * dy
+        if d2 < min_d * min_d && d2 > 0.01 {
+            let d = d2.sqrt()
+            w.px = pil.x + (dx / d) * min_d
+            w.py = pil.y + (dy / d) * min_d
+        }
+    }
+
+    // Smooth camera tracking
+    w.cam_x = w.cam_x + (w.px - w.cam_x) * clamp_f32(10.0 * dt, 0.0, 1.0)
+    w.cam_y = w.cam_y + (w.py - w.cam_y) * clamp_f32(10.0 * dt, 0.0, 1.0)
+
+    // 1. Rebuild spatial hash grid in O(N)
+    rebuild_spatial_grid(mut w)
+
+    // 2. Auto-firing Hellfire Rocket Launcher + Secondary Weapons!
+    let (aim_x, aim_y) = find_aim_direction(w, inp)
+    w.rocket_cd -= dt
+    if w.rocket_cd <= 0.0 {
+        w.rocket_cd = w.rocket_rate
+        fire_rocket_salvo(mut w, aim_x, aim_y)
+    }
+
+    if w.ssg_level > 0 {
+        w.ssg_cd -= dt
+        if w.ssg_cd <= 0.0 {
+            let cd = 1.45 - w.ssg_level.to_f32() * 0.14
+            w.ssg_cd = if cd < 0.55 { 0.55 } else { cd }
+            fire_super_shotgun(mut w, aim_x, aim_y)
+        }
+    }
+
+    if w.bfg_level > 0 {
+        w.bfg_cd -= dt
+        if w.bfg_cd <= 0.0 {
+            let cd = 4.6 - w.bfg_level.to_f32() * 0.45
+            w.bfg_cd = if cd < 1.8 { 1.8 } else { cd }
+            fire_bfg_orb(mut w, aim_x, aim_y)
+        }
+    }
+
+    update_chainsaws(mut w, dt)
+    update_rockets(mut w, dt)
+
+    // 3. Step 10,000+ swarming enemies & domino bowling
+    step_enemies(mut w, dt)
+
+    // 4. Compact dead enemies cleanly
+    compact_dead_enemies(mut w)
+
+    // 5. Wave director & horde spawning
+    step_wave_director(mut w, dt, inp.surge_pressed)
+
+    // 6. Enemy projectiles, XP vacuum, particles & shockwave rings
+    step_enemy_shots(mut w, dt)
+    step_gems_and_pickups(mut w, dt)
+    step_fx(mut w, dt)
+}

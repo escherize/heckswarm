@@ -1,0 +1,153 @@
+namespace raylib
+
+priv fn as_cstr(text: str) -> std.ffi.CStr needs { std.mem.Arena } {
+    let end = std.bytes.find_byte(text, 0, text.len(), 0)
+    let slice: view str = text[0..end]
+    std.ffi.CStr.from_str(slice) ?? c""
+}
+
+pub fn init_window(width: i32, height: i32, title: str) needs { Backend } {
+    provide { std.mem.Arena } {
+        Backend.init_window_raw(width, height, as_cstr(title))
+    }
+}
+
+pub fn close_window() needs { Backend } {
+    Backend.close_window_raw()
+}
+
+pub fn window_should_close() -> bool needs { Backend } {
+    Backend.window_should_close_raw()
+}
+
+pub fn set_target_fps(fps: i32) needs { Backend } {
+    Backend.set_target_fps_raw(fps)
+}
+
+pub fn get_frame_time() -> f32 needs { Backend } {
+    Backend.get_frame_time_raw()
+}
+
+pub fn get_fps() -> i32 needs { Backend } {
+    Backend.get_fps_raw()
+}
+
+pub fn get_screen_width() -> i32 needs { Backend } {
+    Backend.get_screen_width_raw()
+}
+
+pub fn get_screen_height() -> i32 needs { Backend } {
+    Backend.get_screen_height_raw()
+}
+
+pub fn begin_drawing() needs { Backend } {
+    Backend.begin_drawing_raw()
+}
+
+pub fn end_drawing() needs { Backend } {
+    Backend.end_drawing_raw()
+}
+
+pub fn clear_background(color: Color) needs { Backend } {
+    Backend.clear_background_raw(color.r, color.g, color.b, color.a)
+}
+
+pub fn begin_camera2d(off_x: f32, off_y: f32, tgt_x: f32, tgt_y: f32, rot: f32, zoom: f32) needs { Backend } {
+    Backend.begin_camera2d_raw(off_x, off_y, tgt_x, tgt_y, rot, zoom)
+}
+
+pub fn end_camera2d() needs { Backend } {
+    Backend.end_camera2d_raw()
+}
+
+pub fn begin_additive() needs { Backend } {
+    Backend.begin_additive_raw()
+}
+
+pub fn end_blend() needs { Backend } {
+    Backend.end_blend_raw()
+}
+
+pub fn upload_rgba_texture(pixels: [u8], w: i32, h: i32) -> u32 needs { Backend } {
+    Backend.upload_rgba_texture_raw(pixels, w, h)
+}
+
+pub fn unload_texture(handle: u32) needs { Backend } {
+    Backend.unload_texture_raw(handle)
+}
+
+pub fn draw_sprites_batch(tex: u32, cols: i32, rows: i32, cmds: [SpriteCmd]) needs { Backend } {
+    Backend.draw_sprites_batch_raw(tex, cols, rows, cmds)
+}
+
+pub fn draw_rings_batch(cmds: [RingCmd]) needs { Backend } {
+    Backend.draw_rings_batch_raw(cmds)
+}
+
+pub fn draw_beams_batch(cmds: [BeamCmd]) needs { Backend } {
+    Backend.draw_beams_batch_raw(cmds)
+}
+
+pub fn draw_rect(x: i32, y: i32, w: i32, h: i32, color: Color) needs { Backend } {
+    Backend.draw_rect_raw(x, y, w, h, color.r, color.g, color.b, color.a)
+}
+
+pub fn draw_rect_lines(x: i32, y: i32, w: i32, h: i32, thick: i32, color: Color) needs { Backend } {
+    Backend.draw_rect_lines_raw(x, y, w, h, thick, color.r, color.g, color.b, color.a)
+}
+
+pub fn draw_text(text: str, x: i32, y: i32, size: i32, color: Color) needs { Backend } {
+    provide { std.mem.Arena } {
+        Backend.draw_text_raw(as_cstr(text), x, y, size, color.r, color.g, color.b, color.a)
+    }
+}
+
+pub fn measure_text(text: str, size: i32) -> i32 needs { Backend } {
+    provide { std.mem.Arena } {
+        Backend.measure_text_raw(as_cstr(text), size)
+    }
+}
+
+pub fn is_key_down(key: i32) -> bool needs { Backend } {
+    Backend.is_key_down_raw(key)
+}
+
+pub fn is_key_pressed(key: i32) -> bool needs { Backend } {
+    Backend.is_key_pressed_raw(key)
+}
+
+pub fn is_mouse_down(btn: i32) -> bool needs { Backend } {
+    Backend.is_mouse_down_raw(btn)
+}
+
+pub fn is_mouse_pressed(btn: i32) -> bool needs { Backend } {
+    Backend.is_mouse_pressed_raw(btn)
+}
+
+pub fn get_mouse_x() -> f32 needs { Backend } {
+    Backend.get_mouse_x_raw()
+}
+
+pub fn get_mouse_y() -> f32 needs { Backend } {
+    Backend.get_mouse_y_raw()
+}
+
+pub fn init_audio() needs { Backend } {
+    Backend.init_audio_raw()
+}
+
+pub fn close_audio() needs { Backend } {
+    Backend.close_audio_raw()
+}
+
+pub fn load_sound_pcm(samples: [i16], sample_rate: i32) -> u32 needs { Backend } {
+    Backend.load_sound_pcm_raw(samples, sample_rate)
+}
+
+pub fn play_sound(handle: u32, volume: f32, pitch: f32) needs { Backend } {
+    Backend.play_sound_raw(handle, volume, pitch)
+}
+
+pub fn unload_all_sounds() needs { Backend } {
+    Backend.unload_all_sounds_raw()
+}

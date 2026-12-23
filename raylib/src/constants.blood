@@ -1,0 +1,37 @@
+namespace raylib
+
+pub const KEY_SPACE: i32 = 32
+pub const KEY_ONE: i32 = 49
+pub const KEY_TWO: i32 = 50
+pub const KEY_THREE: i32 = 51
+pub const KEY_A: i32 = 65
+pub const KEY_D: i32 = 68
+pub const KEY_H: i32 = 72
+pub const KEY_M: i32 = 77
+pub const KEY_P: i32 = 80
+pub const KEY_R: i32 = 82
+pub const KEY_S: i32 = 83
+pub const KEY_W: i32 = 87
+pub const KEY_ESCAPE: i32 = 256
+pub const KEY_ENTER: i32 = 257
+pub const KEY_TAB: i32 = 258
+pub const KEY_RIGHT: i32 = 262
+pub const KEY_LEFT: i32 = 263
+pub const KEY_DOWN: i32 = 264
+pub const KEY_UP: i32 = 265
+pub const KEY_LEFT_SHIFT: i32 = 340
+
+pub const MOUSE_LEFT: i32 = 0
+pub const MOUSE_RIGHT: i32 = 1
+
+pub const WHITE: Color = Color { r: 255, g: 255, b: 255, a: 255 }
+pub const BLACK: Color = Color { r: 0, g: 0, b: 0, a: 255 }
+pub const HELL_BG: Color = Color { r: 16, g: 10, b: 12, a: 255 }
+pub const DOOM_RED: Color = Color { r: 215, g: 32, b: 24, a: 255 }
+pub const BLOOD_DARK: Color = Color { r: 118, g: 12, b: 14, a: 255 }
+pub const HELL_ORANGE: Color = Color { r: 255, g: 132, b: 24, a: 255 }
+pub const ARGENT_GREEN: Color = Color { r: 64, g: 255, b: 112, a: 255 }
+pub const STEEL_DARK: Color = Color { r: 34, g: 32, b: 36, a: 255 }
+pub const STEEL_MID: Color = Color { r: 64, g: 60, b: 68, a: 255 }
+pub const STEEL_LIGHT: Color = Color { r: 112, g: 106, b: 118, a: 255 }
+pub const AMBER: Color = Color { r: 255, g: 204, b: 64, a: 255 }

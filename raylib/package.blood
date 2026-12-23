@@ -1,0 +1,52 @@
+Package {
+    name: "raylib"
+    ffi: Ffi {
+        symbols: [
+            "hs_init_window"
+            "hs_close_window"
+            "hs_window_should_close"
+            "hs_set_target_fps"
+            "hs_get_frame_time"
+            "hs_get_fps"
+            "hs_get_screen_width"
+            "hs_get_screen_height"
+            "hs_begin_drawing"
+            "hs_end_drawing"
+            "hs_clear_background"
+            "hs_begin_camera2d"
+            "hs_end_camera2d"
+            "hs_upload_rgba_texture"
+            "hs_unload_texture"
+            "hs_draw_sprites_batch"
+            "hs_draw_rings_batch"
+            "hs_draw_beams_batch"
+            "hs_draw_rect"
+            "hs_draw_rect_lines"
+            "hs_draw_text"
+            "hs_measure_text"
+            "hs_is_key_down"
+            "hs_is_key_pressed"
+            "hs_is_mouse_down"
+            "hs_is_mouse_pressed"
+            "hs_get_mouse_x"
+            "hs_get_mouse_y"
+            "hs_init_audio"
+            "hs_close_audio"
+            "hs_load_sound_pcm"
+            "hs_play_sound"
+            "hs_unload_all_sounds"
+            "hs_begin_additive"
+            "hs_end_blend"
+        ]
+        common: Link {
+            c_sources: ["native/bridge.c"]
+        }
+        macos: Link {
+            c_flags: ["-std=c11", "-O2", "-I/opt/homebrew/include", "-I/usr/local/include"]
+            lib_dirs: ["vendor"]
+            ld_flags: ["-L/opt/homebrew/lib", "-L/usr/local/lib", "-Wl,-rpath,/opt/homebrew/lib"]
+            libs: ["raylib"]
+            frameworks: ["Cocoa", "IOKit", "CoreVideo", "OpenGL", "CoreAudio", "AudioToolbox", "QuartzCore"]
+        }
+    }
+}

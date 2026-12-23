@@ -1,0 +1,58 @@
+namespace raylib
+
+@repr(C) @derive(Copy)
+pub struct Color {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+}
+
+@repr(C) @derive(Copy)
+pub struct SpriteCmd {
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    pub rot: f32
+    pub cell: u16
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+    pub flip_x: u8
+    pub pad: u8
+}
+
+@repr(C) @derive(Copy)
+pub struct RingCmd {
+    pub x: f32
+    pub y: f32
+    pub radius: f32
+    pub inner_radius: f32
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+}
+
+@repr(C) @derive(Copy)
+pub struct BeamCmd {
+    pub x1: f32
+    pub y1: f32
+    pub x2: f32
+    pub y2: f32
+    pub thick: f32
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+}
+
+pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+    Color { r, g, b, a }
+}
+
+pub fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color { r, g, b, a: 255 }
+}

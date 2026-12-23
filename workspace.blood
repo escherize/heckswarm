@@ -1,0 +1,3 @@
+Workspace {
+    members: ["core", "raylib", "game", "web"]
+}

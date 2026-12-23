@@ -1,0 +1,11 @@
+Package {
+    name: "heckswarm_web"
+    deps: [
+        Dep { name: "heckswarm_core" }
+    ]
+    caps: []
+    test_caps: []
+    ffi: Ffi {
+        symbols: ["hs_*"]
+    }
+}

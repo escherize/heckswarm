@@ -1,0 +1,6 @@
+.blood/
+.DS_Store
+heckswarm
+dist-macos/
+raylib/vendor/*.a
+

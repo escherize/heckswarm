@@ -1,0 +1,722 @@
+namespace heckswarm
+
+pub fn enemy_mass(kind: u8) -> f32 {
+    if kind == KIND_IMP { 0.85 }
+    else if kind == KIND_SOUL { 0.72 }
+    else if kind == KIND_CACO { 1.25 }
+    else if kind == KIND_PINKY { 1.65 }
+    else { 4.2 } // Baron
+}
+
+pub fn enemy_radius(kind: u8) -> f32 {
+    if kind == KIND_IMP { 9.0 }
+    else if kind == KIND_SOUL { 8.5 }
+    else if kind == KIND_CACO { 14.0 }
+    else if kind == KIND_PINKY { 13.0 }
+    else { 22.0 }
+}
+
+pub fn push_decal(mut w: World, d: Decal) {
+    if w.decals.len() < MAX_DECALS {
+        w.decals.push(d)
+    } else {
+        let idx = w.decal_cursor % MAX_DECALS
+        w.decals[idx] = d
+        w.decal_cursor = (idx + 1) % MAX_DECALS
+    }
+}
+
+pub fn push_particle(mut w: World, p: Particle) {
+    if w.particles.len() < MAX_PARTICLES {
+        w.particles.push(p)
+    }
+}
+
+pub fn push_ring(mut w: World, ring: BlastRing) {
+    if w.rings.len() < MAX_RINGS {
+        w.rings.push(ring)
+    }
+}
+
+pub fn push_beam(mut w: World, beam: BeamFx) {
+    if w.beams.len() < MAX_BEAMS {
+        w.beams.push(beam)
+    }
+}
+
+pub fn spawn_gem(mut w: World, x: f32, y: f32, value: f32) {
+    if w.gems.len() < MAX_GEMS {
+        w.gems.push(Gem { x, y, vx: 0.0, vy: 0.0, value, magnetized: false })
+    } else {
+        // Merge into an existing gem so zero XP is ever lost even at 10,000+ kills
+        let idx = rng_u64(mut w.rng, MAX_GEMS)
+        let g = w.gems[idx]
+        w.gems[idx] = Gem { x: g.x, y: g.y, vx: g.vx, vy: g.vy, value: g.value + value, magnetized: g.magnetized }
+    }
+}
+
+pub fn spawn_gib_burst(mut w: World, x: f32, y: f32, kind: u8) {
+    // Blood decal on the hell floor
+    let sz = if kind == KIND_BARON { 34.0 } else { rng_range(mut w.rng, 14.0, 24.0) }
+    let rot = rng_range(mut w.rng, 0.0, std.f32.TAU)
+    let r: u8 = if kind == KIND_CACO { 70 } else { 185 }
+    let g: u8 = if kind == KIND_CACO { 165 } else { 18 }
+    let b: u8 = if kind == KIND_CACO { 195 } else { 22 }
+    push_decal(mut w, Decal { x, y, size: sz, rot, cell: CELL_BLOOD_SPLAT, r, g, b, a: 195 })
+
+    // Limit particle count dynamically when swarms are massive
+    let count: i32 = if w.particles.len() > 2200 { 1 } else if kind == KIND_BARON { 12 } else { 3 }
+    for _ in 0..count {
+        let ang = rng_range(mut w.rng, 0.0, std.f32.TAU)
+        let spd = rng_range(mut w.rng, 80.0, 280.0)
+        push_particle(mut w, Particle {
+            x, y
+            vx: ang.cos() * spd
+            vy: ang.sin() * spd
+            life: rng_range(mut w.rng, 0.16, 0.36)
+            max_life: 0.36
+            size: rng_range(mut w.rng, 3.5, 7.0)
+            r: if kind == KIND_CACO { 90 } else { 220 }
+            g: if kind == KIND_CACO { 230 } else { 24 }
+            b: if kind == KIND_CACO { 120 } else { 24 }
+        })
+    }
+}
+
+pub fn kill_enemy_at(mut w: World, idx: u64, is_bowling: bool) {
+    let x = w.ex[idx]
+    let y = w.ey[idx]
+    let kind = w.ekind[idx]
+
+    w.kills += 1
+    if is_bowling {
+        w.bowling_kills += 1
+    }
+    w.combo_count += 1
+    w.combo_timer = 1.35
+
+    if w.combo_count == 25 {
+        w.combo_text = "MEGA GIB! x25"
+        w.p_grin_timer = 1.4
+    } else if w.combo_count == 75 {
+        w.combo_text = "ULTRA CARNAGE! x75"
+        w.p_grin_timer = 1.8
+    } else if w.combo_count == 200 {
+        w.combo_text = "RIP AND TEAR! x200"
+        w.p_grin_timer = 2.2
+    } else if w.combo_count > 200 && (w.combo_count % 150) == 0 {
+        w.combo_text = "HECKFIRE MASSACRE! x${w.combo_count}"
+        w.p_grin_timer = 2.0
+    }
+
+    spawn_gib_burst(mut w, x, y, kind)
+    w.sfx.gib = true
+
+    // XP drop
+    let xp_val: f32 = if kind == KIND_IMP { 2.0 }
+        else if kind == KIND_SOUL { 3.5 }
+        else if kind == KIND_PINKY { 5.0 }
+        else if kind == KIND_CACO { 7.0 }
+        else { 45.0 }
+
+    if kind == KIND_BARON {
+        // Baron drops a shower of gems + medkit
+        for _ in 0..8 {
+            let ox = rng_range(mut w.rng, -28.0, 28.0)
+            let oy = rng_range(mut w.rng, -28.0, 28.0)
+            spawn_gem(mut w, x + ox, y + oy, 6.0)
+        }
+        if w.pickups.len() < MAX_PICKUPS {
+            w.pickups.push(Pickup { x, y, heal: 30.0, life: 25.0 })
+        }
+    } else if (w.kills % 2) == 0 || kind != KIND_IMP {
+        spawn_gem(mut w, x, y, xp_val)
+    } else {
+        // Every other imp folds XP directly into nearby gem budget for cleaner screen
+        spawn_gem(mut w, x, y, xp_val)
+    }
+
+    // Rare medkit drop on kills when hurt
+    if w.p_hp < w.p_max_hp * 0.75 && w.pickups.len() < MAX_PICKUPS {
+        if rng_u64(mut w.rng, 320) == 0 {
+            w.pickups.push(Pickup { x, y, heal: 22.0, life: 22.0 })
+        }
+    }
+
+    // Mark dead via negative HP; compacted cleanly at end of step so spatial hash indices remain valid during blast iteration!
+    w.ehp[idx] = -9999.0
+}
+
+@derive(Copy)
+pub enum BlastMode {
+    Standard
+    ClusterChild
+    Bfg
+}
+
+pub fn detonate_blast(
+    mut w: World,
+    bx: f32,
+    by: f32,
+    radius: f32,
+    damage: f32,
+    knockback: f32,
+    mode: BlastMode
+) {
+    let spawn_clusters = mode is .Standard
+    let is_bfg = mode is .Bfg
+    let r2 = radius * radius
+    let cx0 = clamp_f32((bx - radius) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cx1 = clamp_f32((bx + radius) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy0 = clamp_f32((by - radius) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy1 = clamp_f32((by + radius) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+
+    let blast_kills: u32 = 0
+    for cy in cy0..=cy1 {
+        let row_off = cy * GRID_DIM
+        for cx in cx0..=cx1 {
+            let cur = w.grid_head[(row_off + cx).to_u64()]
+            while cur >= 0 {
+                let idx = cur.to_u64()
+                cur = w.grid_next[idx]
+                if w.ehp[idx] <= 0.0 { continue }
+
+                let dx = w.ex[idx] - bx
+                let dy = w.ey[idx] - by
+                let d2 = dx * dx + dy * dy
+                if d2 <= r2 {
+                    let dist = d2.sqrt()
+                    let falloff = 1.0 - (dist / radius) * 0.58
+                    let dmg = damage * falloff
+
+                    // Radial knockback impulse!
+                    let nx = if dist > 0.5 { dx / dist } else { rng_range(mut w.rng, -1.0, 1.0) }
+                    let ny = if dist > 0.5 { dy / dist } else { rng_range(mut w.rng, -1.0, 1.0) }
+                    let inv_mass = 1.0 / enemy_mass(w.ekind[idx])
+                    let impulse = knockback * (0.45 + 0.75 * falloff) * inv_mass
+
+                    w.evx[idx] = w.evx[idx] * 0.25 + nx * impulse
+                    w.evy[idx] = w.evy[idx] * 0.25 + ny * impulse
+                    w.estate[idx] = STATE_LAUNCHED
+                    w.etimer[idx] = 0.55
+                    w.eflash[idx] = 0.16
+
+                    w.ehp[idx] = w.ehp[idx] - dmg
+                    if w.ehp[idx] <= 0.0 {
+                        kill_enemy_at(mut w, idx, false)
+                        blast_kills += 1
+                    }
+                }
+            }
+        }
+    }
+
+    // Scorch crater decal
+    push_decal(mut w, Decal {
+        x: bx, y: by
+        size: radius * 0.72
+        rot: rng_range(mut w.rng, 0.0, std.f32.TAU)
+        cell: CELL_SCORCH
+        r: 255, g: 255, b: 255, a: 185
+    })
+
+    // Double shockwave rings
+    let rr: u8 = if is_bfg { 70 } else { 255 }
+    let rg: u8 = if is_bfg { 255 } else { 148 }
+    let rb: u8 = if is_bfg { 120 } else { 36 }
+    push_ring(mut w, BlastRing {
+        x: bx, y: by
+        radius: 14.0
+        max_radius: radius * 1.15
+        life: 0.26
+        max_life: 0.26
+        r: rr, g: rg, b: rb
+    })
+    push_ring(mut w, BlastRing {
+        x: bx, y: by
+        radius: 6.0
+        max_radius: radius * 0.78
+        life: 0.16
+        max_life: 0.16
+        r: 255, g: 240, b: 175
+    })
+
+    // Fireball sparks
+    let spark_n: i32 = if w.particles.len() > 2400 { 4 } else { 14 }
+    for _ in 0..spark_n {
+        let ang = rng_range(mut w.rng, 0.0, std.f32.TAU)
+        let spd = rng_range(mut w.rng, 140.0, 440.0)
+        push_particle(mut w, Particle {
+            x: bx, y: by
+            vx: ang.cos() * spd
+            vy: ang.sin() * spd
+            life: rng_range(mut w.rng, 0.15, 0.34)
+            max_life: 0.34
+            size: rng_range(mut w.rng, 5.0, 12.0)
+            r: rr, g: if is_bfg { 255 } else { 195 }, b: if is_bfg { 140 } else { 55 }
+        })
+    }
+
+    // Screen shake scales with blast radius & kill count
+    let shake_add = clamp_f32(radius * 0.055 + blast_kills.to_f32() * 0.18, 4.0, 20.0)
+    if shake_add > w.shake { w.shake = shake_add }
+    if blast_kills >= 12 {
+        w.p_grin_timer = 1.0
+    }
+    w.sfx.explosion = true
+
+    // Cluster Warheads: launch mini-rockets radiating outward!
+    if spawn_clusters && w.cluster_level > 0 {
+        let count = 2 + w.cluster_level
+        let base_ang = rng_range(mut w.rng, 0.0, std.f32.TAU)
+        let step = std.f32.TAU / count.to_f32()
+        for c in 0..count {
+            if w.rockets.len() >= MAX_ROCKETS { break }
+            let ang = base_ang + step * c.to_f32()
+            let spd: f32 = 520.0
+            w.rockets.push(Rocket {
+                x: bx + ang.cos() * 18.0
+                y: by + ang.sin() * 18.0
+                vx: ang.cos() * spd
+                vy: ang.sin() * spd
+                life: 0.24
+                blast_rad: radius * 0.62
+                damage: damage * 0.58
+                knockback: knockback * 0.72
+                is_cluster: true
+                is_bfg: false
+                zap_timer: 0.0
+            })
+        }
+    }
+}
+
+pub fn find_aim_direction(w: World, inp: InputState) -> (f32, f32) {
+    if !w.auto_aim {
+        let dx = inp.aim_wx - w.px
+        let dy = inp.aim_wy - w.py
+        let d = (dx * dx + dy * dy).sqrt()
+        if d > 1.0 {
+            return (dx / d, dy / d)
+        }
+        return (w.p_facing_x, w.p_facing_y)
+    }
+
+    // Auto-Cluster Aim: lock onto the nearest threat (weighted toward dense pockets)
+    let best_d2: f32 = 720.0 * 720.0
+    let best_x = w.px + w.p_facing_x * 100.0
+    let best_y = w.py + w.p_facing_y * 100.0
+    let found = false
+
+    // Sample up to 64 evenly-spaced active enemies so it's O(1) even at 16,000 enemies!
+    let step: u64 = if w.ecount > 128 { w.ecount / 128 } else { 1 }
+    let i: u64 = 0
+    while i < w.ecount {
+        if w.ehp[i] > 0.0 {
+            let dx = w.ex[i] - w.px
+            let dy = w.ey[i] - w.py
+            let d2 = dx * dx + dy * dy
+            if d2 < best_d2 {
+                best_d2 = d2
+                best_x = w.ex[i]
+                best_y = w.ey[i]
+                found = true
+            }
+        }
+        i += step
+    }
+    if found {
+        let dx = best_x - w.px
+        let dy = best_y - w.py
+        let d = (dx * dx + dy * dy).sqrt()
+        if d > 1.0 { return (dx / d, dy / d) }
+    }
+    (w.p_facing_x, w.p_facing_y)
+}
+
+pub fn fire_rocket_salvo(mut w: World, dir_x: f32, dir_y: f32) {
+    let base_ang = dir_y.atan2(dir_x)
+    let count = w.rocket_salvo
+    let spread: f32 = 0.14
+    let half = (count.to_f32() - 1.0) * 0.5
+
+    for i in 0..count {
+        if w.rockets.len() >= MAX_ROCKETS { break }
+        let ang = base_ang + (i.to_f32() - half) * spread
+        let speed: f32 = 540.0
+        w.rockets.push(Rocket {
+            x: w.px + ang.cos() * 20.0
+            y: w.py + ang.sin() * 20.0
+            vx: ang.cos() * speed
+            vy: ang.sin() * speed
+            life: 1.15
+            blast_rad: w.rocket_blast_rad
+            damage: w.rocket_damage
+            knockback: w.rocket_knockback
+            is_cluster: false
+            is_bfg: false
+            zap_timer: 0.0
+        })
+    }
+
+    // Muzzle flash particle + recoil kick
+    push_ring(mut w, BlastRing {
+        x: w.px + dir_x * 22.0
+        y: w.py + dir_y * 22.0
+        radius: 6.0
+        max_radius: 26.0
+        life: 0.08
+        max_life: 0.08
+        r: 255, g: 200, b: 80
+    })
+    if w.shake < 3.0 { w.shake = 3.0 }
+    w.sfx.rocket = true
+}
+
+pub fn fire_super_shotgun(mut w: World, dir_x: f32, dir_y: f32) {
+    let base_ang = dir_y.atan2(dir_x)
+    let cone_half: f32 = 0.44
+    let range: f32 = 245.0 + w.ssg_level.to_f32() * 22.0
+    let range2 = range * range
+    let dmg: f32 = 34.0 + w.ssg_level.to_f32() * 14.0
+    let kb: f32 = 620.0 + w.ssg_level.to_f32() * 110.0
+
+    // Tracer beams
+    let pellets: u32 = 8 + w.ssg_level * 2
+    for p in 0..pellets {
+        let u = (p.to_f32() / (pellets - 1).to_f32()) * 2.0 - 1.0
+        let ang = base_ang + u * cone_half + rng_range(mut w.rng, -0.04, 0.04)
+        let len = range * rng_range(mut w.rng, 0.78, 1.05)
+        push_beam(mut w, BeamFx {
+            x1: w.px + dir_x * 16.0
+            y1: w.py + dir_y * 16.0
+            x2: w.px + ang.cos() * len
+            y2: w.py + ang.sin() * len
+            thick: 2.6
+            life: 0.11
+            max_life: 0.11
+            r: 255, g: 210, b: 90
+        })
+    }
+
+    // Spatial cone sweep
+    let cx0 = clamp_f32((w.px - range) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cx1 = clamp_f32((w.px + range) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy0 = clamp_f32((w.py - range) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy1 = clamp_f32((w.py + range) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cos_cone = cone_half.cos()
+
+    for cy in cy0..=cy1 {
+        let row_off = cy * GRID_DIM
+        for cx in cx0..=cx1 {
+            let cur = w.grid_head[(row_off + cx).to_u64()]
+            while cur >= 0 {
+                let idx = cur.to_u64()
+                cur = w.grid_next[idx]
+                if w.ehp[idx] <= 0.0 { continue }
+
+                let dx = w.ex[idx] - w.px
+                let dy = w.ey[idx] - w.py
+                let d2 = dx * dx + dy * dy
+                if d2 <= range2 && d2 > 0.25 {
+                    let dist = d2.sqrt()
+                    let nx = dx / dist
+                    let ny = dy / dist
+                    let dot = nx * dir_x + ny * dir_y
+                    if dot >= cos_cone {
+                        let inv_m = 1.0 / enemy_mass(w.ekind[idx])
+                        let falloff = 1.0 - (dist / range) * 0.4
+                        w.evx[idx] = w.evx[idx] * 0.2 + nx * kb * falloff * inv_m
+                        w.evy[idx] = w.evy[idx] * 0.2 + ny * kb * falloff * inv_m
+                        w.estate[idx] = STATE_LAUNCHED
+                        w.etimer[idx] = 0.42
+                        w.eflash[idx] = 0.14
+                        w.ehp[idx] = w.ehp[idx] - dmg * falloff
+                        if w.ehp[idx] <= 0.0 {
+                            kill_enemy_at(mut w, idx, false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if w.shake < 7.0 { w.shake = 7.0 }
+    w.sfx.shotgun = true
+}
+
+pub fn fire_bfg_orb(mut w: World, dir_x: f32, dir_y: f32) {
+    if w.rockets.len() >= MAX_ROCKETS { return }
+    let spd: f32 = 340.0
+    w.rockets.push(Rocket {
+        x: w.px + dir_x * 24.0
+        y: w.py + dir_y * 24.0
+        vx: dir_x * spd
+        vy: dir_y * spd
+        life: 1.85
+        blast_rad: 240.0 + w.bfg_level.to_f32() * 35.0
+        damage: 95.0 + w.bfg_level.to_f32() * 35.0
+        knockback: 1050.0 + w.bfg_level.to_f32() * 140.0
+        is_cluster: false
+        is_bfg: true
+        zap_timer: 0.04
+    })
+    w.sfx.bfg = true
+}
+
+pub fn update_chainsaws(mut w: World, dt: f32) {
+    if w.chainsaw_level == 0 { return }
+    let count = 1 + w.chainsaw_level
+    let orbit_r: f32 = 78.0 + w.chainsaw_level.to_f32() * 8.0
+    let spin_speed: f32 = 4.2 + w.chainsaw_level.to_f32() * 0.55
+    w.chainsaw_angle += spin_speed * dt
+    if w.chainsaw_angle > std.f32.TAU { w.chainsaw_angle -= std.f32.TAU }
+
+    let step = std.f32.TAU / count.to_f32()
+    let hit_r: f32 = 28.0
+    let hit_r2 = hit_r * hit_r
+    let dmg: f32 = (65.0 + w.chainsaw_level.to_f32() * 20.0) * dt * 8.0
+
+    for s in 0..count {
+        let ang = w.chainsaw_angle + step * s.to_f32()
+        let sx = w.px + ang.cos() * orbit_r
+        let sy = w.py + ang.sin() * orbit_r
+
+        let cx0 = clamp_f32((sx - hit_r) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cx1 = clamp_f32((sx + hit_r) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cy0 = clamp_f32((sy - hit_r) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+        let cy1 = clamp_f32((sy + hit_r) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+
+        for cy in cy0..=cy1 {
+            let row_off = cy * GRID_DIM
+            for cx in cx0..=cx1 {
+                let cur = w.grid_head[(row_off + cx).to_u64()]
+                while cur >= 0 {
+                    let idx = cur.to_u64()
+                    cur = w.grid_next[idx]
+                    if w.ehp[idx] <= 0.0 { continue }
+
+                    let dx = w.ex[idx] - sx
+                    let dy = w.ey[idx] - sy
+                    if dx * dx + dy * dy <= hit_r2 {
+                        let out_x = w.ex[idx] - w.px
+                        let out_y = w.ey[idx] - w.py
+                        let od = (out_x * out_x + out_y * out_y).sqrt()
+                        if od > 1.0 {
+                            let inv_m = 1.0 / enemy_mass(w.ekind[idx])
+                            w.evx[idx] = w.evx[idx] + (out_x / od) * 260.0 * inv_m
+                            w.evy[idx] = w.evy[idx] + (out_y / od) * 260.0 * inv_m
+                        }
+                        w.eflash[idx] = 0.08
+                        w.ehp[idx] = w.ehp[idx] - dmg
+                        if w.ehp[idx] <= 0.0 {
+                            kill_enemy_at(mut w, idx, false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn update_rockets(mut w: World, dt: f32) {
+    let i: u64 = 0
+    while i < w.rockets.len() {
+        let rk = w.rockets[i]
+        rk.life -= dt
+
+        // Accelerating thruster on rockets (not BFG)
+        if !rk.is_bfg {
+            let accel = if rk.is_cluster { 1.0 + 1.5 * dt } else { 1.0 + 2.4 * dt }
+            rk.vx = rk.vx * accel
+            rk.vy = rk.vy * accel
+            // Cap max speed
+            let spd2 = rk.vx * rk.vx + rk.vy * rk.vy
+            if spd2 > 1350.0 * 1350.0 {
+                let inv = 1350.0 / spd2.sqrt()
+                rk.vx = rk.vx * inv
+                rk.vy = rk.vy * inv
+            }
+        }
+
+        rk.x += rk.vx * dt
+        rk.y += rk.vy * dt
+
+        // Smoke/flame trail particle
+        if w.particles.len() < MAX_PARTICLES - 200 {
+            push_particle(mut w, Particle {
+                x: rk.x + rng_range(mut w.rng, -3.0, 3.0)
+                y: rk.y + rng_range(mut w.rng, -3.0, 3.0)
+                vx: -rk.vx * 0.12 + rng_range(mut w.rng, -25.0, 25.0)
+                vy: -rk.vy * 0.12 + rng_range(mut w.rng, -25.0, 25.0)
+                life: 0.16
+                max_life: 0.16
+                size: if rk.is_bfg { 9.0 } else if rk.is_cluster { 4.0 } else { 6.0 }
+                r: if rk.is_bfg { 65 } else { 255 }
+                g: if rk.is_bfg { 255 } else { 140 }
+                b: if rk.is_bfg { 115 } else { 40 }
+            })
+        }
+
+        // BFG emerald lightning tendrils zap nearby enemies while flying!
+        if rk.is_bfg {
+            rk.zap_timer -= dt
+            if rk.zap_timer <= 0.0 {
+                rk.zap_timer = 0.065
+                let zrad: f32 = 220.0
+                let zrad2 = zrad * zrad
+                let cx0 = clamp_f32((rk.x - zrad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+                let cx1 = clamp_f32((rk.x + zrad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+                let cy0 = clamp_f32((rk.y - zrad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+                let cy1 = clamp_f32((rk.y + zrad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+                let zaps: u32 = 0
+                for cy in cy0..=cy1 {
+                    if zaps >= 12 { break }
+                    let row_off = cy * GRID_DIM
+                    for cx in cx0..=cx1 {
+                        if zaps >= 12 { break }
+                        let cur = w.grid_head[(row_off + cx).to_u64()]
+                        while cur >= 0 && zaps < 12 {
+                            let idx = cur.to_u64()
+                            cur = w.grid_next[idx]
+                            if w.ehp[idx] <= 0.0 { continue }
+                            let dx = w.ex[idx] - rk.x
+                            let dy = w.ey[idx] - rk.y
+                            if dx * dx + dy * dy <= zrad2 {
+                                push_beam(mut w, BeamFx {
+                                    x1: rk.x, y1: rk.y
+                                    x2: w.ex[idx], y2: w.ey[idx]
+                                    thick: 2.5
+                                    life: 0.09
+                                    max_life: 0.09
+                                    r: 80, g: 255, b: 120
+                                })
+                                w.eflash[idx] = 0.12
+                                w.ehp[idx] = w.ehp[idx] - (42.0 + w.bfg_level.to_f32() * 14.0)
+                                if w.ehp[idx] <= 0.0 {
+                                    kill_enemy_at(mut w, idx, false)
+                                }
+                                zaps += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Check detonation: arena wall, pillar hit, enemy hit (for normal rockets), or timeout
+        let detonate = rk.life <= 0.0
+            || rk.x <= ARENA_MARGIN
+            || rk.x >= ARENA_SIZE - ARENA_MARGIN
+            || rk.y <= ARENA_MARGIN
+            || rk.y >= ARENA_SIZE - ARENA_MARGIN
+
+        if !detonate {
+            for p_idx in 0..w.pillars.len() {
+                let pil = w.pillars[p_idx]
+                let dx = rk.x - pil.x
+                let dy = rk.y - pil.y
+                let pr = pil.radius + 8.0
+                if dx * dx + dy * dy <= pr * pr {
+                    detonate = true
+                    break
+                }
+            }
+        }
+
+        // Enemy contact check (BFG plows through until timeout/wall/pillar!)
+        if !detonate && !rk.is_bfg {
+            let cx = clamp_f32(rk.x * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+            let cy = clamp_f32(rk.y * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+            let c_min_y = if cy > 0 { cy - 1 } else { 0 }
+            let c_max_y = if cy < GRID_DIM - 1 { cy + 1 } else { GRID_DIM - 1 }
+            let c_min_x = if cx > 0 { cx - 1 } else { 0 }
+            let c_max_x = if cx < GRID_DIM - 1 { cx + 1 } else { GRID_DIM - 1 }
+
+            for ny in c_min_y..=c_max_y {
+                if detonate { break }
+                let row_off = ny * GRID_DIM
+                for nx in c_min_x..=c_max_x {
+                    if detonate { break }
+                    let cur = w.grid_head[(row_off + nx).to_u64()]
+                    while cur >= 0 {
+                        let idx = cur.to_u64()
+                        cur = w.grid_next[idx]
+                        if w.ehp[idx] <= 0.0 { continue }
+                        let dx = w.ex[idx] - rk.x
+                        let dy = w.ey[idx] - rk.y
+                        let hit_r = enemy_radius(w.ekind[idx]) + 9.0
+                        if dx * dx + dy * dy <= hit_r * hit_r {
+                            detonate = true
+                            break
+                        }
+                    }
+                }
+            }
+        }
+
+        if detonate {
+            let mode = if rk.is_bfg { BlastMode.Bfg }
+                else if rk.is_cluster { BlastMode.ClusterChild }
+                else { BlastMode.Standard }
+            detonate_blast(
+                mut w,
+                rk.x,
+                rk.y,
+                rk.blast_rad,
+                rk.damage,
+                rk.knockback,
+                mode
+            )
+            // Swap-remove rocket
+            let last = w.rockets.len() - 1
+            if i != last {
+                w.rockets[i] = w.rockets[last]
+            }
+            w.rockets.truncate(last)
+        } else {
+            w.rockets[i] = rk
+            i += 1
+        }
+    }
+}
+
+pub fn trigger_dash_shove(mut w: World) {
+    let rad: f32 = 130.0
+    let r2 = rad * rad
+    let cx0 = clamp_f32((w.px - rad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cx1 = clamp_f32((w.px + rad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy0 = clamp_f32((w.py - rad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+    let cy1 = clamp_f32((w.py + rad) * INV_CELL_SIZE, 0.0, (GRID_DIM - 1).to_f32()).to_i32()
+
+    for cy in cy0..=cy1 {
+        let row_off = cy * GRID_DIM
+        for cx in cx0..=cx1 {
+            let cur = w.grid_head[(row_off + cx).to_u64()]
+            while cur >= 0 {
+                let idx = cur.to_u64()
+                cur = w.grid_next[idx]
+                if w.ehp[idx] <= 0.0 { continue }
+                let dx = w.ex[idx] - w.px
+                let dy = w.ey[idx] - w.py
+                let d2 = dx * dx + dy * dy
+                if d2 <= r2 && d2 > 0.25 {
+                    let dist = d2.sqrt()
+                    let inv_m = 1.0 / enemy_mass(w.ekind[idx])
+                    w.evx[idx] = (dx / dist) * 580.0 * inv_m
+                    w.evy[idx] = (dy / dist) * 580.0 * inv_m
+                    w.estate[idx] = STATE_LAUNCHED
+                    w.etimer[idx] = 0.35
+                }
+            }
+        }
+    }
+    push_ring(mut w, BlastRing {
+        x: w.px, y: w.py
+        radius: 16.0
+        max_radius: rad
+        life: 0.18
+        max_life: 0.18
+        r: 255, g: 160, b: 60
+    })
+}

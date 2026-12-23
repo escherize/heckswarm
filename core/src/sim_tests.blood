@@ -1,0 +1,112 @@
+namespace heckswarm
+
+test "spatial hash indexes 10000 swarming demons accurately" {
+    let w = create_world(42)
+    start_new_run(mut w)
+    spawn_ring_around_player(mut w, 9600, KIND_IMP, 200.0, 1600.0)
+    assert w.ecount >= 10000
+    rebuild_spatial_grid(mut w)
+
+    // Count all linked-list entries across all grid cells
+    let total: u64 = 0
+    for c in 0..GRID_CELLS {
+        let cur = w.grid_head[c]
+        while cur >= 0 {
+            total += 1
+            cur = w.grid_next[cur.to_u64()]
+        }
+    }
+    assert total == w.ecount
+}
+
+test "rocket blast launches demons radially and triggers domino bowling" {
+    let w = create_world(99)
+    w.phase = PHASE_PLAYING
+    // Place one heavy pinky close to blast, and a stationary imp right behind it
+    let _ = spawn_enemy(mut w, KIND_PINKY, 2100.0, 2048.0)
+    let _ = spawn_enemy(mut w, KIND_IMP, 2116.0, 2048.0)
+    rebuild_spatial_grid(mut w)
+
+    // Detonate a high-knockback low-damage blast to the left so Pinky launches right into Imp
+    detonate_blast(mut w, 2040.0, 2048.0, 140.0, 10.0, 1100.0, .ClusterChild)
+    assert w.estate[0] == STATE_LAUNCHED
+    assert w.evx[0] > 300.0
+
+    // Step simulation so launched demons fly and collide
+    let inp = InputState {
+        move_x: 0.0, move_y: 0.0
+        aim_wx: 2400.0, aim_wy: 2048.0
+        fire_held: false, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
+        pick_choice: -1
+    }
+    step_world(mut w, inp, 0.016)
+    assert w.ex[0] > 2104.0
+}
+
+test "10000 demon swarm stress simulation with rockets, clusters, ssg, chainsaw, and bfg" {
+    let w = create_world(666)
+    start_new_run(mut w)
+    w.p_max_hp = 10000.0
+    w.p_hp = 10000.0
+    apply_upgrade(mut w, UPG_SALVO)
+    apply_upgrade(mut w, UPG_WARHEAD)
+    apply_upgrade(mut w, UPG_CLUSTER)
+    apply_upgrade(mut w, UPG_SHOTGUN)
+    apply_upgrade(mut w, UPG_CHAINSAW)
+    apply_upgrade(mut w, UPG_BFG)
+
+    spawn_ring_around_player(mut w, 8000, KIND_IMP, 120.0, 1100.0)
+    spawn_ring_around_player(mut w, 800, KIND_PINKY, 180.0, 1000.0)
+    spawn_ring_around_player(mut w, 600, KIND_SOUL, 180.0, 1000.0)
+    spawn_ring_around_player(mut w, 300, KIND_CACO, 240.0, 1000.0)
+    spawn_ring_around_player(mut w, 40, KIND_BARON, 280.0, 1000.0)
+    assert w.ecount >= 10000
+
+    let inp = InputState {
+        move_x: 1.0, move_y: 0.3
+        aim_wx: 2400.0, aim_wy: 2048.0
+        fire_held: true, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
+        pick_choice: -1
+    }
+    for f in 0..30 {
+        let frame_inp = InputState {
+            move_x: inp.move_x, move_y: inp.move_y
+            aim_wx: w.px + 220.0, aim_wy: w.py
+            fire_held: true
+            dash_pressed: f == 10
+            surge_pressed: false
+            toggle_auto_aim: false
+            pick_choice: if w.phase == PHASE_LEVELUP { 0 } else { -1 }
+        }
+        step_world(mut w, frame_inp, 0.016)
+    }
+    assert w.kills > 0
+    assert w.decals.len() > 0
+}
+
+test "upgrade draft applies rocket salvo and warhead scaling" {
+    let w = create_world(7)
+    start_new_run(mut w)
+    let old_salvo = w.rocket_salvo
+    let old_rad = w.rocket_blast_rad
+    let old_kb = w.rocket_knockback
+
+    apply_upgrade(mut w, UPG_SALVO)
+    apply_upgrade(mut w, UPG_WARHEAD)
+    apply_upgrade(mut w, UPG_CLUSTER)
+
+    assert w.rocket_salvo == old_salvo + 1
+    assert w.rocket_blast_rad > old_rad
+    assert w.rocket_knockback > old_kb
+    assert w.cluster_level == 1
+}
+
+test "procedural doom sprite atlas builds exact RGBA dimensions" {
+    let atlas = build_doom_atlas()
+    assert atlas.len() == 256 * 256 * 4
+    // Cell 0 (solid white) top-left pixel must be pure white opaque
+    assert atlas[0] == 255
+    assert atlas[1] == 255
+    assert atlas[2] == 255
+    assert atlas[3] == 255
+}

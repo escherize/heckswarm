@@ -1,0 +1,46 @@
+namespace heckswarm
+
+@derive(Copy)
+pub struct SfxBank {
+    pub rocket: u32
+    pub explosion: u32
+    pub gib: u32
+    pub shotgun: u32
+    pub bfg: u32
+    pub xp: u32
+    pub level_up: u32
+    pub hurt: u32
+    pub dash: u32
+    pub muted: bool
+}
+
+pub fn init_sfx_bank() -> SfxBank needs { raylib.Backend } {
+    raylib.init_audio()
+    let s_rocket = synth_rocket_launch()
+    let s_explosion = synth_explosion()
+    let s_gib = synth_gib()
+    let s_shotgun = synth_shotgun()
+    let s_bfg = synth_bfg()
+    let s_xp = synth_xp()
+    let s_level_up = synth_level_up()
+    let s_hurt = synth_hurt()
+    let s_dash = synth_dash()
+
+    SfxBank {
+        rocket: raylib.load_sound_pcm(s_rocket.view_of(), SFX_SAMPLE_RATE)
+        explosion: raylib.load_sound_pcm(s_explosion.view_of(), SFX_SAMPLE_RATE)
+        gib: raylib.load_sound_pcm(s_gib.view_of(), SFX_SAMPLE_RATE)
+        shotgun: raylib.load_sound_pcm(s_shotgun.view_of(), SFX_SAMPLE_RATE)
+        bfg: raylib.load_sound_pcm(s_bfg.view_of(), SFX_SAMPLE_RATE)
+        xp: raylib.load_sound_pcm(s_xp.view_of(), SFX_SAMPLE_RATE)
+        level_up: raylib.load_sound_pcm(s_level_up.view_of(), SFX_SAMPLE_RATE)
+        hurt: raylib.load_sound_pcm(s_hurt.view_of(), SFX_SAMPLE_RATE)
+        dash: raylib.load_sound_pcm(s_dash.view_of(), SFX_SAMPLE_RATE)
+        muted: false
+    }
+}
+
+pub fn play_sfx(bank: SfxBank, handle: u32, volume: f32, pitch: f32) needs { raylib.Backend } {
+    if bank.muted || handle == 0 { return }
+    raylib.play_sound(handle, volume, pitch)
+}

@@ -1,0 +1,3 @@
+Package {
+    name: "heckswarm_core"
+}

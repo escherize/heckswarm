@@ -1,0 +1,595 @@
+namespace heckswarm
+
+pub struct RenderBufs {
+    pub floor_sprites: Vec<raylib.SpriteCmd>
+    pub world_sprites: Vec<raylib.SpriteCmd>
+    pub glow_sprites: Vec<raylib.SpriteCmd>
+    pub hud_sprites: Vec<raylib.SpriteCmd>
+    pub ring_cmds: Vec<raylib.RingCmd>
+    pub beam_cmds: Vec<raylib.BeamCmd>
+}
+
+pub fn create_render_bufs() -> RenderBufs {
+    RenderBufs {
+        floor_sprites: Vec.with_capacity<raylib.SpriteCmd>(8192)
+        world_sprites: Vec.with_capacity<raylib.SpriteCmd>(20000)
+        glow_sprites: Vec.with_capacity<raylib.SpriteCmd>(4096)
+        hud_sprites: Vec.with_capacity<raylib.SpriteCmd>(32)
+        ring_cmds: Vec.with_capacity<raylib.RingCmd>(512)
+        beam_cmds: Vec.with_capacity<raylib.BeamCmd>(512)
+    }
+}
+
+priv fn draw_centered_text(text: str, cx: i32, y: i32, size: i32, col: raylib.Color) needs { raylib.Backend } {
+    let tw = raylib.measure_text(text, size)
+    raylib.draw_text(text, cx - tw / 2 + 2, y + 2, size, raylib.rgba(0, 0, 0, 210))
+    raylib.draw_text(text, cx - tw / 2, y, size, col)
+}
+
+priv fn draw_shadow_text(text: str, x: i32, y: i32, size: i32, col: raylib.Color) needs { raylib.Backend } {
+    raylib.draw_text(text, x + 2, y + 2, size, raylib.rgba(0, 0, 0, 210))
+    raylib.draw_text(text, x, y, size, col)
+}
+
+pub fn render_world(
+    w: World,
+    mut bufs: RenderBufs,
+    atlas_tex: u32,
+    sw: i32,
+    sh: i32,
+    fps: i32,
+    mouse_x: f32,
+    mouse_y: f32
+) needs { raylib.Backend } {
+    bufs.floor_sprites.clear()
+    bufs.world_sprites.clear()
+    bufs.glow_sprites.clear()
+    bufs.hud_sprites.clear()
+    bufs.ring_cmds.clear()
+    bufs.beam_cmds.clear()
+
+    // Camera zoom slightly zoomed out so you see massive swarms & huge knockback waves!
+    let zoom: f32 = 0.88
+    let hud_h: i32 = 94
+    let view_h = (sh - hud_h).to_f32()
+    let off_x = sw.to_f32() * 0.5
+    let off_y = view_h * 0.5
+
+    // Camera shake offset
+    let sh_x = if w.shake > 0.2 { (w.time * 93.0).sin() * w.shake } else { 0.0 }
+    let sh_y = if w.shake > 0.2 { (w.time * 117.0).cos() * w.shake } else { 0.0 }
+    let cam_x = w.cam_x + sh_x
+    let cam_y = w.cam_y + sh_y
+
+    let half_w = off_x / zoom + 96.0
+    let half_h = off_y / zoom + 96.0
+    let min_vx = cam_x - half_w
+    let max_vx = cam_x + half_w
+    let min_vy = cam_y - half_h
+    let max_vy = cam_y + half_h
+
+    // 1. Visible Hell Floor Tiles (64x64 world tiles)
+    let tile_sz: f32 = 64.0
+    let tx0 = clamp_f32((min_vx / tile_sz).floor(), 0.0, 63.0).to_i32()
+    let tx1 = clamp_f32((max_vx / tile_sz).ceil(), 0.0, 63.0).to_i32()
+    let ty0 = clamp_f32((min_vy / tile_sz).floor(), 0.0, 63.0).to_i32()
+    let ty1 = clamp_f32((max_vy / tile_sz).ceil(), 0.0, 63.0).to_i32()
+
+    let pulse = ((w.time * 3.0).sin() * 20.0).to_i32()
+    for ty in ty0..=ty1 {
+        for tx in tx0..=tx1 {
+            let is_border = tx == 0 || ty == 0 || tx == 63 || ty == 63
+            let is_grate = ((tx % 6) == 0 && (ty % 6) == 0) || is_border
+            let cell = if is_grate { CELL_FLOOR_GRATE } else { CELL_FLOOR_STONE }
+            let tint_r: u8 = if is_border { clamp_u8_i32(235 + pulse) } else if is_grate { clamp_u8_i32(205 + pulse) } else { 195 }
+            let tint_g: u8 = if is_border { clamp_u8_i32(130 + pulse) } else { 175 }
+            let tint_b: u8 = if is_border { 90 } else { 180 }
+            bufs.floor_sprites.push(raylib.SpriteCmd {
+                x: tx.to_f32() * tile_sz + tile_sz * 0.5
+                y: ty.to_f32() * tile_sz + tile_sz * 0.5
+                w: tile_sz + 0.5
+                h: tile_sz + 0.5
+                rot: 0.0
+                cell
+                r: tint_r, g: tint_g, b: tint_b, a: 255
+                flip_x: 0, pad: 0
+            })
+        }
+    }
+
+    // 2. Persistent Blood Splatters & Scorch Craters (frustum culled)
+    for d_i in 0..w.decals.len() {
+        let d = w.decals[d_i]
+        if d.x < min_vx || d.x > max_vx || d.y < min_vy || d.y > max_vy { continue }
+        bufs.floor_sprites.push(raylib.SpriteCmd {
+            x: d.x, y: d.y
+            w: d.size, h: d.size
+            rot: d.rot
+            cell: d.cell
+            r: d.r, g: d.g, b: d.b, a: d.a
+            flip_x: 0, pad: 0
+        })
+    }
+
+    // 3. Volcanic Hell Pillars
+    for p_i in 0..w.pillars.len() {
+        let pil = w.pillars[p_i]
+        if pil.x < min_vx || pil.x > max_vx || pil.y < min_vy || pil.y > max_vy { continue }
+        let s = pil.radius * 2.15
+        bufs.world_sprites.push(raylib.SpriteCmd {
+            x: pil.x, y: pil.y
+            w: s, h: s
+            rot: 0.0
+            cell: CELL_PILLAR
+            r: 255, g: 240, b: 235, a: 255
+            flip_x: 0, pad: 0
+        })
+    }
+
+    // 4. XP Gems & Medkits
+    for g_i in 0..w.gems.len() {
+        let g = w.gems[g_i]
+        if g.x < min_vx || g.x > max_vx || g.y < min_vy || g.y > max_vy { continue }
+        let big = g.value >= 10.0
+        let sz: f32 = if big { 15.0 } else { 10.0 }
+        let r: u8 = if big { 255 } else { 255 }
+        let gr: u8 = if big { 220 } else { 90 }
+        let b: u8 = if big { 75 } else { 120 }
+        bufs.world_sprites.push(raylib.SpriteCmd {
+            x: g.x, y: g.y
+            w: sz, h: sz
+            rot: 0.0
+            cell: CELL_XP_GEM
+            r, g: gr, b, a: 255
+            flip_x: 0, pad: 0
+        })
+    }
+
+    for pk_i in 0..w.pickups.len() {
+        let pk = w.pickups[pk_i]
+        if pk.x < min_vx || pk.x > max_vx || pk.y < min_vy || pk.y > max_vy { continue }
+        let bob = (w.time * 5.0 + pk.x).sin() * 3.0
+        bufs.world_sprites.push(raylib.SpriteCmd {
+            x: pk.x, y: pk.y + bob
+            w: 24.0, h: 24.0
+            rot: 0.0
+            cell: CELL_MEDKIT
+            r: 255, g: 255, b: 255, a: 255
+            flip_x: 0, pad: 0
+        })
+    }
+
+    // 5. ALL ACTIVE DEMONS (frustum culled, single GPU batch!)
+    let anim_tick = (w.time * 8.0).to_u64()
+    for i in 0..w.ecount {
+        let x = w.ex[i]
+        let y = w.ey[i]
+        if x < min_vx || x > max_vx || y < min_vy || y > max_vy { continue }
+
+        let kind = w.ekind[i]
+        let state = w.estate[i]
+        let flash = w.eflash[i]
+        let vx = w.evx[i]
+        let flip: u8 = if vx < -5.0 { 1 } else { 0 }
+
+        let cell: u16 = if kind == KIND_IMP {
+            if ((anim_tick + i) & 1) == 0 { CELL_IMP_0 } else { CELL_IMP_1 }
+        } else if kind == KIND_PINKY {
+            if state == STATE_TELEGRAPH || state == STATE_CHARGE { CELL_PINKY_CHARGE } else { CELL_PINKY_0 }
+        } else if kind == KIND_CACO {
+            CELL_CACO
+        } else if kind == KIND_SOUL {
+            CELL_SOUL
+        } else {
+            CELL_BARON
+        }
+
+        let sz: f32 = if kind == KIND_IMP { 20.0 }
+            else if kind == KIND_SOUL { 19.0 }
+            else if kind == KIND_PINKY { 30.0 }
+            else if kind == KIND_CACO { 32.0 }
+            else { 54.0 }
+
+        // Spinning tumble when blasted backward by a rocket!
+        let rot: f32 = if state == STATE_LAUNCHED {
+            w.time * 16.0 + i.to_f32()
+        } else if kind == KIND_SOUL {
+            (w.time * 8.0 + i.to_f32()).sin() * 0.25
+        } else {
+            0.0
+        }
+
+        let r: u8 = 255
+        let g: u8 = 255
+        let b: u8 = 255
+        if flash > 0.0 {
+            // Fiery hit/blast flash
+            r = 255
+            g = 245
+            b = 180
+        } else if state == STATE_TELEGRAPH {
+            // Bright white-red charge warning
+            r = 255
+            g = 120
+            b = 120
+        } else if state == STATE_LAUNCHED {
+            // Hot scorched orange-red while flying!
+            r = 255
+            g = 175
+            b = 110
+        }
+
+        bufs.world_sprites.push(raylib.SpriteCmd {
+            x, y
+            w: sz, h: sz
+            rot
+            cell
+            r, g, b, a: 255
+            flip_x: flip, pad: 0
+        })
+    }
+
+    // 6. Chainsaw Orbitals
+    if w.chainsaw_level > 0 {
+        let count = 1 + w.chainsaw_level
+        let orbit_r: f32 = 78.0 + w.chainsaw_level.to_f32() * 8.0
+        let step = std.f32.TAU / count.to_f32()
+        for s in 0..count {
+            let ang = w.chainsaw_angle + step * s.to_f32()
+            bufs.world_sprites.push(raylib.SpriteCmd {
+                x: w.px + ang.cos() * orbit_r
+                y: w.py + ang.sin() * orbit_r
+                w: 32.0, h: 32.0
+                rot: w.time * 24.0
+                cell: CELL_SAWBLADE
+                r: 255, g: 255, b: 255, a: 255
+                flip_x: 0, pad: 0
+            })
+        }
+    }
+
+    // 7. Doom Marine Player
+    let p_cell = if (w.p_walk_anim.to_u64() & 1) == 0 { CELL_MARINE_0 } else { CELL_MARINE_1 }
+    let p_flip: u8 = if w.p_facing_x < -0.1 { 1 } else { 0 }
+    let pr: u8 = if w.p_hurt_flash > 0.0 { 255 } else if w.p_dash_timer > 0.0 { 160 } else { 255 }
+    let pg: u8 = if w.p_hurt_flash > 0.0 { 70 } else if w.p_dash_timer > 0.0 { 255 } else { 255 }
+    let pb: u8 = if w.p_hurt_flash > 0.0 { 70 } else if w.p_dash_timer > 0.0 { 190 } else { 255 }
+    bufs.world_sprites.push(raylib.SpriteCmd {
+        x: w.px, y: w.py
+        w: 34.0, h: 34.0
+        rot: 0.0
+        cell: p_cell
+        r: pr, g: pg, b: pb, a: 255
+        flip_x: p_flip, pad: 0
+    })
+
+    // 8. Rockets, BFG Orbs & Enemy Fireballs
+    for r_i in 0..w.rockets.len() {
+        let rk = w.rockets[r_i]
+        let ang = rk.vy.atan2(rk.vx)
+        if rk.is_bfg {
+            bufs.glow_sprites.push(raylib.SpriteCmd {
+                x: rk.x, y: rk.y
+                w: 42.0, h: 42.0
+                rot: w.time * 8.0
+                cell: CELL_BFG_ORB
+                r: 120, g: 255, b: 150, a: 255
+                flip_x: 0, pad: 0
+            })
+        } else {
+            let sz: f32 = if rk.is_cluster { 18.0 } else { 26.0 }
+            let cell = if rk.is_cluster { CELL_MINI_ROCKET } else { CELL_ROCKET }
+            bufs.world_sprites.push(raylib.SpriteCmd {
+                x: rk.x, y: rk.y
+                w: sz, h: sz
+                rot: ang
+                cell
+                r: 255, g: 255, b: 255, a: 255
+                flip_x: 0, pad: 0
+            })
+        }
+    }
+
+    for s_i in 0..w.eshots.len() {
+        let es = w.eshots[s_i]
+        if es.x < min_vx || es.x > max_vx || es.y < min_vy || es.y > max_vy { continue }
+        bufs.glow_sprites.push(raylib.SpriteCmd {
+            x: es.x, y: es.y
+            w: 18.0, h: 18.0
+            rot: w.time * 10.0
+            cell: CELL_FIREBALL
+            r: 255, g: 255, b: 255, a: 255
+            flip_x: 0, pad: 0
+        })
+    }
+
+    // 9. Particles & Explosion Bursts (additive glow!)
+    for pt_i in 0..w.particles.len() {
+        let pt = w.particles[pt_i]
+        if pt.x < min_vx || pt.x > max_vx || pt.y < min_vy || pt.y > max_vy { continue }
+        let alpha = clamp_u8_i32((clamp_f32(pt.life / pt.max_life, 0.0, 1.0) * 235.0).to_i32())
+        bufs.glow_sprites.push(raylib.SpriteCmd {
+            x: pt.x, y: pt.y
+            w: pt.size, h: pt.size
+            rot: 0.0
+            cell: CELL_EXPLOSION
+            r: pt.r, g: pt.g, b: pt.b, a: alpha
+            flip_x: 0, pad: 0
+        })
+    }
+
+    // 10. Shockwave Rings & Beams
+    for rg_i in 0..w.rings.len() {
+        let rg = w.rings[rg_i]
+        let frac = clamp_f32(rg.life / rg.max_life, 0.0, 1.0)
+        let alpha = clamp_u8_i32((frac * 230.0).to_i32())
+        let thick = clamp_f32(rg.max_radius * 0.14 * frac + 2.0, 2.0, 22.0)
+        let inner = if rg.radius > thick { rg.radius - thick } else { 0.0 }
+        bufs.ring_cmds.push(raylib.RingCmd {
+            x: rg.x, y: rg.y
+            radius: rg.radius
+            inner_radius: inner
+            r: rg.r, g: rg.g, b: rg.b, a: alpha
+        })
+        // Inner fiery flash core
+        if frac > 0.55 {
+            let core_a = clamp_u8_i32(((frac - 0.55) / 0.45 * 195.0).to_i32())
+            bufs.glow_sprites.push(raylib.SpriteCmd {
+                x: rg.x, y: rg.y
+                w: rg.max_radius * 1.45, h: rg.max_radius * 1.45
+                rot: rg.x
+                cell: CELL_EXPLOSION
+                r: rg.r, g: rg.g, b: rg.b, a: core_a
+                flip_x: 0, pad: 0
+            })
+        }
+    }
+
+    for bm_i in 0..w.beams.len() {
+        let bm = w.beams[bm_i]
+        let frac = clamp_f32(bm.life / bm.max_life, 0.0, 1.0)
+        let alpha = clamp_u8_i32((frac * 255.0).to_i32())
+        bufs.beam_cmds.push(raylib.BeamCmd {
+            x1: bm.x1, y1: bm.y1
+            x2: bm.x2, y2: bm.y2
+            thick: bm.thick * (0.4 + 0.6 * frac)
+            r: bm.r, g: bm.g, b: bm.b, a: alpha
+        })
+    }
+
+    // === SUBMIT GPU FRAME ===
+    raylib.begin_drawing()
+    raylib.clear_background(raylib.HELL_BG)
+
+    raylib.begin_camera2d(off_x, off_y, cam_x, cam_y, 0.0, zoom)
+    raylib.draw_sprites_batch(atlas_tex, ATLAS_GRID, ATLAS_GRID, bufs.floor_sprites.view_of())
+    raylib.draw_sprites_batch(atlas_tex, ATLAS_GRID, ATLAS_GRID, bufs.world_sprites.view_of())
+    raylib.begin_additive()
+    raylib.draw_sprites_batch(atlas_tex, ATLAS_GRID, ATLAS_GRID, bufs.glow_sprites.view_of())
+    raylib.draw_rings_batch(bufs.ring_cmds.view_of())
+    raylib.draw_beams_batch(bufs.beam_cmds.view_of())
+    raylib.end_blend()
+    raylib.end_camera2d()
+
+    // Red blood pain vignette flash on hit
+    if w.hit_flash > 0.0 {
+        let ha = clamp_u8_i32((w.hit_flash * 260.0).to_i32())
+        raylib.draw_rect(0, 0, sw, sh - hud_h, raylib.rgba(210, 12, 16, ha))
+    }
+
+    // Crosshair in screen space during active play
+    if w.phase == PHASE_PLAYING && !w.auto_aim {
+        let mx = mouse_x.to_i32()
+        let my = mouse_y.to_i32()
+        let cc = raylib.rgba(255, 196, 60, 225)
+        raylib.draw_rect(mx - 10, my - 1, 7, 2, cc)
+        raylib.draw_rect(mx + 4, my - 1, 7, 2, cc)
+        raylib.draw_rect(mx - 1, my - 10, 2, 7, cc)
+        raylib.draw_rect(mx - 1, my + 4, 2, 7, cc)
+        raylib.draw_rect(mx - 1, my - 1, 2, 2, raylib.DOOM_RED)
+    }
+
+    // Top Wave / Combo / Controls HUD
+    render_top_hud(w, sw, fps)
+
+    // Classic DOOM Bottom Status Bar
+    render_doom_statusbar(w, mut bufs, atlas_tex, sw, sh, hud_h)
+
+    // Overlays (Title, Level-Up Draft, Pause, Dead)
+    if w.phase == PHASE_TITLE {
+        render_title_overlay(sw, sh)
+    } else if w.phase == PHASE_LEVELUP {
+        render_levelup_overlay(w, sw, sh, mouse_x, mouse_y)
+    } else if w.phase == PHASE_PAUSED {
+        render_pause_overlay(sw, sh)
+    } else if w.phase == PHASE_DEAD {
+        render_dead_overlay(w, sw, sh)
+    }
+
+    raylib.end_drawing()
+}
+
+priv fn render_top_hud(w: World, sw: i32, fps: i32) needs { raylib.Backend } {
+    let mins = (w.time / 60.0).to_u32()
+    let secs = (w.time.to_u32()) % 60
+    let sec_pad = if secs < 10 { "0${secs}" } else { "${secs}" }
+    let timer_str = "${mins}:${sec_pad}"
+
+    // Top-center timer + wave plate
+    raylib.draw_rect(sw / 2 - 140, 8, 280, 34, raylib.rgba(20, 14, 16, 215))
+    raylib.draw_rect_lines(sw / 2 - 140, 8, 280, 34, 2, raylib.rgba(165, 32, 26, 230))
+    draw_centered_text("WAVE ${w.wave}   |   ${timer_str}", sw / 2, 15, 20, raylib.AMBER)
+
+    // Top-left FPS + Aim mode + Controls hint
+    let aim_label = if w.auto_aim { "AIM: AUTO-CLUSTER [TAB]" } else { "AIM: MOUSE [TAB]" }
+    draw_shadow_text("FPS: ${fps}   |   ${aim_label}", 14, 12, 16, raylib.rgba(215, 205, 195, 225))
+    draw_shadow_text("[WASD] Move  [SPACE] Dash Shove  [H] +1500 Horde Surge  [M] Mute", 14, 34, 14, raylib.rgba(175, 150, 145, 200))
+
+    // Wave announcement banner
+    if w.banner_timer > 0.0 && w.phase == PHASE_PLAYING {
+        let a = clamp_u8_i32((clamp_f32(w.banner_timer * 1.4, 0.0, 1.0) * 255.0).to_i32())
+        draw_centered_text(w.banner_text, sw / 2, 62, 30, raylib.rgba(255, 86, 40, a))
+    }
+
+    // Killstreak / Domino Bowling banner
+    if w.combo_timer > 0.0 && w.combo_text.len() > 0 && w.phase == PHASE_PLAYING {
+        let a = clamp_u8_i32((clamp_f32(w.combo_timer, 0.0, 1.0) * 255.0).to_i32())
+        draw_centered_text(w.combo_text, sw / 2, 102, 26, raylib.rgba(255, 220, 64, a))
+    }
+}
+
+priv fn render_doom_statusbar(
+    w: World,
+    mut bufs: RenderBufs,
+    atlas_tex: u32,
+    sw: i32,
+    sh: i32,
+    hud_h: i32
+) needs { raylib.Backend } {
+    let y0 = sh - hud_h
+
+    // XP Bar running full width right above the steel bezel
+    let xp_frac = clamp_f32(w.xp / w.xp_next, 0.0, 1.0)
+    raylib.draw_rect(0, y0 - 8, sw, 8, raylib.rgba(22, 14, 18, 255))
+    raylib.draw_rect(0, y0 - 8, (sw.to_f32() * xp_frac).to_i32(), 8, raylib.rgb(225, 36, 48))
+    raylib.draw_rect(0, y0 - 8, (sw.to_f32() * xp_frac).to_i32(), 2, raylib.rgb(255, 130, 110))
+
+    // Chiseled DOOM steel status bar background
+    raylib.draw_rect(0, y0, sw, hud_h, raylib.STEEL_DARK)
+    raylib.draw_rect(0, y0, sw, 3, raylib.STEEL_LIGHT)
+    raylib.draw_rect(0, y0 + 3, sw, 2, raylib.BLACK)
+
+    let cx = sw / 2
+
+    // Center Marine Face Frame
+    let face_x = cx - 42
+    let face_y = y0 + 8
+    raylib.draw_rect(face_x, face_y, 84, 78, raylib.rgba(20, 18, 22, 255))
+    raylib.draw_rect_lines(face_x, face_y, 84, 78, 3, raylib.STEEL_LIGHT)
+    let face_cell = if w.phase == PHASE_DEAD { CELL_FACE_DEAD }
+        else if w.p_hurt_flash > 0.0 { CELL_FACE_HURT }
+        else if w.p_grin_timer > 0.0 { CELL_FACE_GRIN }
+        else { CELL_FACE_OK }
+    bufs.hud_sprites.push(raylib.SpriteCmd {
+        x: cx.to_f32(), y: (face_y + 39).to_f32()
+        w: 68.0, h: 68.0
+        rot: 0.0
+        cell: face_cell
+        r: 255, g: 255, b: 255, a: 255
+        flip_x: 0, pad: 0
+    })
+    raylib.draw_sprites_batch(atlas_tex, ATLAS_GRID, ATLAS_GRID, bufs.hud_sprites.view_of())
+
+    // Left Panel 1: HEALTH
+    let hp_pct = ((w.p_hp / w.p_max_hp) * 100.0).to_i32()
+    let hp_col = if hp_pct <= 30 { raylib.DOOM_RED } else if hp_pct <= 60 { raylib.HELL_ORANGE } else { raylib.rgb(240, 48, 36) }
+    raylib.draw_rect(18, y0 + 10, 210, 74, raylib.rgba(22, 20, 24, 255))
+    raylib.draw_rect_lines(18, y0 + 10, 210, 74, 2, raylib.STEEL_MID)
+    draw_shadow_text("${hp_pct}%", 32, y0 + 16, 36, hp_col)
+    draw_shadow_text("HEALTH", 32, y0 + 58, 16, raylib.STEEL_LIGHT)
+    // Mini health bar
+    let hb_w = (clamp_f32(w.p_hp / w.p_max_hp, 0.0, 1.0) * 84.0).to_i32()
+    raylib.draw_rect(130, y0 + 30, 84, 14, raylib.rgba(52, 12, 14, 255))
+    raylib.draw_rect(130, y0 + 30, hb_w, 14, hp_col)
+
+    // Left Panel 2: DASH & ARSENAL
+    raylib.draw_rect(240, y0 + 10, 240, 74, raylib.rgba(22, 20, 24, 255))
+    raylib.draw_rect_lines(240, y0 + 10, 240, 74, 2, raylib.STEEL_MID)
+    let dash_ready = 1.0 - clamp_f32(w.p_dash_cd / w.p_dash_cd_max, 0.0, 1.0)
+    let dash_col = if dash_ready >= 0.99 { raylib.AMBER } else { raylib.HELL_ORANGE }
+    draw_shadow_text("DASH", 252, y0 + 16, 15, raylib.STEEL_LIGHT)
+    raylib.draw_rect(306, y0 + 18, 160, 12, raylib.rgba(48, 36, 16, 255))
+    raylib.draw_rect(306, y0 + 18, (dash_ready * 160.0).to_i32(), 12, dash_col)
+    draw_shadow_text("RKTx${w.rocket_salvo}  CLU:${w.cluster_level}  SSG:${w.ssg_level}", 252, y0 + 38, 14, raylib.rgba(235, 195, 120, 255))
+    draw_shadow_text("SAW:${w.chainsaw_level}  BFG:${w.bfg_level}  LVL:${w.level}", 252, y0 + 58, 14, raylib.ARGENT_GREEN)
+
+    // Right Panel 1: LIVE SWARM COUNT (100x showcase!)
+    let rp1 = cx + 56
+    raylib.draw_rect(rp1, y0 + 10, 230, 74, raylib.rgba(22, 20, 24, 255))
+    raylib.draw_rect_lines(rp1, y0 + 10, 230, 74, 2, raylib.rgba(180, 42, 24, 255))
+    let swarm_col = if w.ecount >= 5000 { raylib.rgb(255, 72, 32) } else { raylib.HELL_ORANGE }
+    draw_shadow_text("${w.ecount}", rp1 + 14, y0 + 16, 36, swarm_col)
+    draw_shadow_text("ACTIVE DEMONS", rp1 + 14, y0 + 58, 15, raylib.STEEL_LIGHT)
+
+    // Right Panel 2: KILLS & DOMINO BOWLING KILLS
+    let rp2 = rp1 + 242
+    let rp2_w = if sw - rp2 - 18 > 180 { sw - rp2 - 18 } else { 180 }
+    raylib.draw_rect(rp2, y0 + 10, rp2_w, 74, raylib.rgba(22, 20, 24, 255))
+    raylib.draw_rect_lines(rp2, y0 + 10, rp2_w, 74, 2, raylib.STEEL_MID)
+    draw_shadow_text("${w.kills}", rp2 + 14, y0 + 14, 30, raylib.DOOM_RED)
+    draw_shadow_text("GIBBED  |  BOWL: ${w.bowling_kills}", rp2 + 14, y0 + 54, 15, raylib.AMBER)
+}
+
+priv fn render_title_overlay(sw: i32, sh: i32) needs { raylib.Backend } {
+    raylib.draw_rect(0, 0, sw, sh, raylib.rgba(10, 4, 6, 205))
+    let cx = sw / 2
+    let cy = sh / 2
+
+    raylib.draw_rect(cx - 340, cy - 190, 680, 360, raylib.rgba(26, 14, 16, 245))
+    raylib.draw_rect_lines(cx - 340, cy - 190, 680, 360, 4, raylib.DOOM_RED)
+
+    draw_centered_text("HECKSWARM", cx, cy - 160, 68, raylib.DOOM_RED)
+    draw_centered_text("100X HORDE  //  ROCKET KNOCKBACK  //  BLOOD + RAYLIB", cx, cy - 86, 18, raylib.AMBER)
+
+    draw_centered_text("WASD / Arrows: Move   |   Mouse: Aim Rocket Launcher", cx, cy - 32, 18, raylib.WHITE)
+    draw_centered_text("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", cx, cy - 4, 18, raylib.WHITE)
+    draw_centered_text("H: Unleash +1,500 Demon Surge (up to 16,000!)   |   M: Mute SFX", cx, cy + 24, 18, raylib.HELL_ORANGE)
+    draw_centered_text("Blast demons backward to trigger DOMINO BOWLING chain crushes!", cx, cy + 58, 17, raylib.ARGENT_GREEN)
+
+    raylib.draw_rect(cx - 170, cy + 102, 340, 46, raylib.DOOM_RED)
+    raylib.draw_rect_lines(cx - 170, cy + 102, 340, 46, 2, raylib.AMBER)
+    draw_centered_text("PRESS ENTER OR CLICK TO RIP & TEAR", cx, cy + 115, 17, raylib.WHITE)
+}
+
+priv fn render_levelup_overlay(w: World, sw: i32, sh: i32, mx: f32, my: f32) needs { raylib.Backend } {
+    raylib.draw_rect(0, 0, sw, sh, raylib.rgba(16, 4, 6, 195))
+    let cx = sw / 2
+    let cy = sh / 2 - 30
+
+    draw_centered_text("LEVEL ${w.level}  -  CHOOSE YOUR HECKFIRE UPGRADE", cx, cy - 150, 30, raylib.AMBER)
+    draw_centered_text("Press [1], [2], [3] or Click a Card", cx, cy - 112, 18, raylib.rgba(210, 195, 190, 220))
+
+    let card_w: i32 = 290
+    let card_h: i32 = 175
+    let gap: i32 = 24
+    let start_x = cx - (card_w * 3 + gap * 2) / 2
+
+    for idx in 0i32..3i32 {
+        let upg = if idx == 0 { w.draft_0 } else if idx == 1 { w.draft_1 } else { w.draft_2 }
+        let x = start_x + idx * (card_w + gap)
+        let y = cy - 68
+        let hover = mx >= x.to_f32() && mx <= (x + card_w).to_f32() && my >= y.to_f32() && my <= (y + card_h).to_f32()
+
+        let bg = if hover { raylib.rgba(72, 20, 22, 250) } else { raylib.rgba(32, 18, 22, 245) }
+        let border = if hover { raylib.AMBER } else { raylib.DOOM_RED }
+        raylib.draw_rect(x, y, card_w, card_h, bg)
+        raylib.draw_rect_lines(x, y, card_w, card_h, 3, border)
+
+        draw_centered_text("[ ${idx + 1} ]", x + card_w / 2, y + 14, 20, raylib.AMBER)
+        draw_centered_text(upgrade_title(upg), x + card_w / 2, y + 52, 22, raylib.WHITE)
+        draw_centered_text(upgrade_desc(upg), x + card_w / 2, y + 98, 13, raylib.rgba(225, 210, 195, 240))
+    }
+}
+
+priv fn render_pause_overlay(sw: i32, sh: i32) needs { raylib.Backend } {
+    raylib.draw_rect(0, 0, sw, sh, raylib.rgba(8, 4, 6, 175))
+    let cx = sw / 2
+    let cy = sh / 2
+    draw_centered_text("PAUSED", cx, cy - 48, 52, raylib.AMBER)
+    draw_centered_text("ESC / P: Resume   |   R: Restart", cx, cy + 20, 20, raylib.WHITE)
+}
+
+priv fn render_dead_overlay(w: World, sw: i32, sh: i32) needs { raylib.Backend } {
+    raylib.draw_rect(0, 0, sw, sh, raylib.rgba(48, 4, 8, 210))
+    let cx = sw / 2
+    let cy = sh / 2 - 20
+
+    raylib.draw_rect(cx - 280, cy - 140, 560, 280, raylib.rgba(22, 10, 12, 245))
+    raylib.draw_rect_lines(cx - 280, cy - 140, 560, 280, 4, raylib.DOOM_RED)
+
+    draw_centered_text("YOU WERE OVERRUN", cx, cy - 115, 44, raylib.DOOM_RED)
+    draw_centered_text("WAVE ${w.wave}   |   LEVEL ${w.level}   |   PEAK SWARM: ${w.peak_swarm}", cx, cy - 52, 20, raylib.AMBER)
+    draw_centered_text("TOTAL DEMONS GIBBED: ${w.kills}", cx, cy - 14, 24, raylib.WHITE)
+    draw_centered_text("DOMINO BOWLING KILLS: ${w.bowling_kills}", cx, cy + 22, 20, raylib.HELL_ORANGE)
+    draw_centered_text("PRESS ENTER OR R TO FIGHT AGAIN", cx, cy + 84, 22, raylib.ARGENT_GREEN)
+}

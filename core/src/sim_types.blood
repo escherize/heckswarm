@@ -1,0 +1,301 @@
+namespace heckswarm
+
+pub const ARENA_SIZE: f32 = 4096.0
+pub const ARENA_HALF: f32 = 2048.0
+pub const ARENA_MARGIN: f32 = 64.0
+
+pub const GRID_DIM: i32 = 128
+pub const GRID_CELLS: u64 = 16384
+pub const CELL_SIZE: f32 = 32.0
+pub const INV_CELL_SIZE: f32 = 1.0 / 32.0
+
+pub const MAX_ENEMIES: u64 = 16000
+pub const MAX_ROCKETS: u64 = 512
+pub const MAX_ESHOTS: u64 = 1024
+pub const MAX_GEMS: u64 = 4000
+pub const MAX_PICKUPS: u64 = 64
+pub const MAX_DECALS: u64 = 6000
+pub const MAX_PARTICLES: u64 = 3000
+pub const MAX_RINGS: u64 = 256
+pub const MAX_BEAMS: u64 = 256
+
+// Enemy kinds
+pub const KIND_IMP: u8 = 0
+pub const KIND_PINKY: u8 = 1
+pub const KIND_CACO: u8 = 2
+pub const KIND_SOUL: u8 = 3
+pub const KIND_BARON: u8 = 4
+
+// Enemy states
+pub const STATE_CHASE: u8 = 0
+pub const STATE_TELEGRAPH: u8 = 1
+pub const STATE_CHARGE: u8 = 2
+pub const STATE_LAUNCHED: u8 = 3
+
+// Game phases
+pub const PHASE_TITLE: u8 = 0
+pub const PHASE_PLAYING: u8 = 1
+pub const PHASE_LEVELUP: u8 = 2
+pub const PHASE_DEAD: u8 = 3
+pub const PHASE_PAUSED: u8 = 4
+
+// Upgrade IDs
+pub const UPG_SALVO: u8 = 0
+pub const UPG_WARHEAD: u8 = 1
+pub const UPG_CLUSTER: u8 = 2
+pub const UPG_SHOTGUN: u8 = 3
+pub const UPG_CHAINSAW: u8 = 4
+pub const UPG_BFG: u8 = 5
+pub const UPG_BOOTS: u8 = 6
+pub const UPG_MAGNET: u8 = 7
+pub const UPG_COUNT: u64 = 8
+
+@derive(Copy)
+pub struct Pillar {
+    pub x: f32
+    pub y: f32
+    pub radius: f32
+}
+
+@derive(Copy)
+pub struct Rocket {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub life: f32
+    pub blast_rad: f32
+    pub damage: f32
+    pub knockback: f32
+    pub is_cluster: bool
+    pub is_bfg: bool
+    pub zap_timer: f32
+}
+
+@derive(Copy)
+pub struct EnemyShot {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub life: f32
+    pub damage: f32
+}
+
+@derive(Copy)
+pub struct Gem {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub value: f32
+    pub magnetized: bool
+}
+
+@derive(Copy)
+pub struct Pickup {
+    pub x: f32
+    pub y: f32
+    pub heal: f32
+    pub life: f32
+}
+
+@derive(Copy)
+pub struct Decal {
+    pub x: f32
+    pub y: f32
+    pub size: f32
+    pub rot: f32
+    pub cell: u16
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8
+}
+
+@derive(Copy)
+pub struct Particle {
+    pub x: f32
+    pub y: f32
+    pub vx: f32
+    pub vy: f32
+    pub life: f32
+    pub max_life: f32
+    pub size: f32
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+@derive(Copy)
+pub struct BlastRing {
+    pub x: f32
+    pub y: f32
+    pub radius: f32
+    pub max_radius: f32
+    pub life: f32
+    pub max_life: f32
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+@derive(Copy)
+pub struct BeamFx {
+    pub x1: f32
+    pub y1: f32
+    pub x2: f32
+    pub y2: f32
+    pub thick: f32
+    pub life: f32
+    pub max_life: f32
+    pub r: u8
+    pub g: u8
+    pub b: u8
+}
+
+@derive(Copy)
+pub struct InputState {
+    pub move_x: f32
+    pub move_y: f32
+    pub aim_wx: f32
+    pub aim_wy: f32
+    pub fire_held: bool
+    pub dash_pressed: bool
+    pub surge_pressed: bool
+    pub toggle_auto_aim: bool
+    pub pick_choice: i32
+}
+
+@derive(Copy)
+pub struct SfxEvents {
+    pub rocket: bool
+    pub explosion: bool
+    pub gib: bool
+    pub shotgun: bool
+    pub bfg: bool
+    pub xp: bool
+    pub level_up: bool
+    pub hurt: bool
+    pub dash: bool
+}
+
+pub fn empty_sfx_events() -> SfxEvents {
+    SfxEvents {
+        rocket: false
+        explosion: false
+        gib: false
+        shotgun: false
+        bfg: false
+        xp: false
+        level_up: false
+        hurt: false
+        dash: false
+    }
+}
+
+pub struct World {
+    pub phase: u8
+    pub time: f32
+    pub rng: Rng
+
+    // Player
+    pub px: f32
+    pub py: f32
+    pub pvx: f32
+    pub pvy: f32
+    pub p_facing_x: f32
+    pub p_facing_y: f32
+    pub p_hp: f32
+    pub p_max_hp: f32
+    pub p_speed: f32
+    pub p_invuln: f32
+    pub p_hurt_flash: f32
+    pub p_grin_timer: f32
+    pub p_walk_anim: f32
+    pub p_dash_cd: f32
+    pub p_dash_cd_max: f32
+    pub p_dash_timer: f32
+    pub p_dash_vx: f32
+    pub p_dash_vy: f32
+
+    // Progression & Weapons
+    pub xp: f32
+    pub xp_next: f32
+    pub level: u32
+    pub kills: u64
+    pub bowling_kills: u64
+    pub peak_swarm: u64
+    pub magnet_range: f32
+    pub auto_aim: bool
+
+    // Rocket launcher stats
+    pub rocket_cd: f32
+    pub rocket_rate: f32
+    pub rocket_salvo: u32
+    pub rocket_blast_rad: f32
+    pub rocket_knockback: f32
+    pub rocket_damage: f32
+    pub cluster_level: u32
+
+    // Secondary weapons
+    pub ssg_level: u32
+    pub ssg_cd: f32
+    pub chainsaw_level: u32
+    pub chainsaw_angle: f32
+    pub bfg_level: u32
+    pub bfg_cd: f32
+
+    // Draft choices (3 upgrade IDs)
+    pub draft_0: u8
+    pub draft_1: u8
+    pub draft_2: u8
+
+    // Wave & Director
+    pub wave: u32
+    pub spawn_accum: f32
+    pub banner_text: str
+    pub banner_timer: f32
+    pub combo_count: u32
+    pub combo_timer: f32
+    pub combo_text: str
+
+    // Camera & juice
+    pub cam_x: f32
+    pub cam_y: f32
+    pub shake: f32
+    pub hit_flash: f32
+
+    // Enemies SoA (length = MAX_ENEMIES, active = 0..ecount)
+    pub ecount: u64
+    pub ex: Vec<f32>
+    pub ey: Vec<f32>
+    pub evx: Vec<f32>
+    pub evy: Vec<f32>
+    pub ehp: Vec<f32>
+    pub emax_hp: Vec<f32>
+    pub etimer: Vec<f32>
+    pub eflash: Vec<f32>
+    pub ekind: Vec<u8>
+    pub estate: Vec<u8>
+    pub eflank: Vec<i8>
+
+    // Uniform Spatial Hash Grid (128x128)
+    pub grid_head: Vec<i32>
+    pub grid_next: Vec<i32>
+
+    // Entities & FX
+    pub pillars: Vec<Pillar>
+    pub rockets: Vec<Rocket>
+    pub eshots: Vec<EnemyShot>
+    pub gems: Vec<Gem>
+    pub pickups: Vec<Pickup>
+    pub decals: Vec<Decal>
+    pub decal_cursor: u64
+    pub particles: Vec<Particle>
+    pub rings: Vec<BlastRing>
+    pub beams: Vec<BeamFx>
+
+    // Sound triggers for current frame
+    pub sfx: SfxEvents
+}
