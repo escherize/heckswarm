@@ -132,6 +132,10 @@ pub fn get_mouse_y() -> f32 needs { Backend } {
     Backend.get_mouse_y_raw()
 }
 
+pub fn get_mouse_wheel() -> f32 needs { Backend } {
+    Backend.get_mouse_wheel_raw()
+}
+
 pub fn init_audio() needs { Backend } {
     Backend.init_audio_raw()
 }

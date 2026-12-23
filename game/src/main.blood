@@ -48,8 +48,8 @@ priv fn poll_draft_click(sw: i32, sh: i32, mx: f32, my: f32, clicked: bool) -> i
 }
 
 pub fn main() {
-    provide { raylib.Backend } {
-        raylib.init_window(1280, 820, "HECKSWARM // 100x DOOM Vampire Survivors in Blood + Raylib")
+    provide { raylib.Backend, std.tasks.PoolTasks } {
+        raylib.init_window(1280, 820, "HECKSWARM 10X // 160K HSM+Diplomacy Swarm in Blood + Raylib")
         defer raylib.close_window()
         raylib.set_target_fps(120)
 
@@ -63,6 +63,8 @@ pub fn main() {
         let world = create_world(0xD0066642)
         let bufs = create_render_bufs()
         let sfx_rng = rng_new(0x5F123456)
+        let zoom: f32 = 0.84
+        let target_zoom: f32 = 0.84
 
         while !raylib.window_should_close() {
             let dt = raylib.get_frame_time()
@@ -75,6 +77,14 @@ pub fn main() {
             if raylib.is_key_pressed(raylib.KEY_M) {
                 sfx.muted = !sfx.muted
             }
+            let wheel = raylib.get_mouse_wheel()
+            if wheel != 0.0 {
+                target_zoom = clamp_f32(target_zoom + wheel * 0.08, 0.22, 1.10)
+            }
+            if raylib.is_key_pressed(raylib.KEY_Z) {
+                target_zoom = if target_zoom > 0.50 { 0.30 } else { 0.84 }
+            }
+            zoom = zoom + (target_zoom - zoom) * clamp_f32(10.0 * dt, 0.0, 1.0)
 
             if world.phase == PHASE_TITLE {
                 if raylib.is_key_pressed(raylib.KEY_ENTER)
@@ -107,7 +117,6 @@ pub fn main() {
                     if raylib.is_key_down(raylib.KEY_S) || raylib.is_key_down(raylib.KEY_DOWN) { move_y += 1.0 }
 
                     // Convert screen mouse to world coordinates matching camera zoom
-                    let zoom: f32 = 0.88
                     let off_x = sw.to_f32() * 0.5
                     let off_y = (sh - 94).to_f32() * 0.5
                     let aim_wx = (mx - off_x) / zoom + world.cam_x
@@ -138,7 +147,7 @@ pub fn main() {
                 }
             }
 
-            render_world(world, mut bufs, atlas_tex, sw, sh, fps, mx, my)
+            render_world(world, mut bufs, atlas_tex, sw, sh, fps, mx, my, zoom)
         }
     }
 }

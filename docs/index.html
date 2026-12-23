@@ -24,10 +24,11 @@
 </div>
 <script>
 (() => {
-  const ZOOM = 0.88;
+  let zoom = 0.84;
+  let targetZoom = 0.84;
   const HUD_H = 94;
-  const MAX_FLOOR = 8192;
-  const MAX_WORLD = 20000;
+  const MAX_FLOOR = 16384;
+  const MAX_WORLD = 65536;
   const MAX_GLOW  = 5000;
   const MAX_RINGS = 512;
   const MAX_BEAMS = 512;
@@ -255,6 +256,10 @@
   glCanvas.addEventListener("mousedown", (e) => {
     if (e.button === 0) { mouseDown = true; mouseClicked = true; unlockAudio(); }
   });
+  glCanvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    targetZoom = Math.min(1.10, Math.max(0.22, targetZoom - Math.sign(e.deltaY) * 0.08));
+  }, { passive: false });
   window.addEventListener("mouseup", (e) => { if (e.button === 0) mouseDown = false; });
 
   // WebAudio synth playback from Blood PCM waves
@@ -377,7 +382,7 @@
     // 4. Create Blood World handle
     const handle = e.hs_create((Date.now() ^ 0xD0066642) >>> 0);
 
-    let lastCamX = 2048, lastCamY = 2048;
+    let lastCamX = 4096, lastCamY = 4096;
     let lastTime = performance.now();
     let fpsSmooth = 60;
     let phase = 0;
@@ -403,7 +408,7 @@
       gl.useProgram(spriteProg);
       gl.uniform2f(uSpriteCam, camX, camY);
       gl.uniform2f(uSpriteView, viewW, viewH);
-      gl.uniform1f(uSpriteZoom, ZOOM);
+      gl.uniform1f(uSpriteZoom, zoom);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, atlasTex);
       gl.bindVertexArray(spriteVao);
@@ -423,6 +428,8 @@
       const viewH = Math.max(120, sh - HUD_H);
 
       if (pressed.has("KeyM")) muted = !muted;
+      if (pressed.has("KeyZ")) targetZoom = targetZoom > 0.50 ? 0.30 : 0.84;
+      zoom += (targetZoom - zoom) * Math.min(1, 10 * dt);
 
       let pick = -1;
       if (phase === 0) {
@@ -452,13 +459,13 @@
           if (keys.has("KeyW") || keys.has("ArrowUp"))    my -= 1;
           if (keys.has("KeyS") || keys.has("ArrowDown"))  my += 1;
 
-          const aimWx = (mouseX - sw * 0.5) / ZOOM + lastCamX;
-          const aimWy = (mouseY - viewH * 0.5) / ZOOM + lastCamY;
+          const aimWx = (mouseX - sw * 0.5) / zoom + lastCamX;
+          const aimWy = (mouseY - viewH * 0.5) / zoom + lastCamY;
 
           let flags = 0;
           if (mouseDown) flags |= 1;
           if (pressed.has("Space") || pressed.has("ShiftLeft")) flags |= 2;
-          if (pressed.has("KeyH")) { flags |= 4; bannerMsg = "HORDE SURGE! +1,500 DEMONS!"; }
+          if (pressed.has("KeyH")) { flags |= 4; bannerMsg = "10X HORDE SURGE! +15,000 DEMONS!"; }
           if (pressed.has("Tab")) flags |= 8;
 
           if (phase === 2) {
@@ -485,7 +492,7 @@
 
       // Fill GPU buffers directly from Blood WASM
       e.hs_fill_frame(
-        handle, sw, viewH, ZOOM,
+        handle, sw, viewH, zoom,
         pFloor, MAX_FLOOR * 10,
         pWorld, MAX_WORLD * 10,
         pGlow,  MAX_GLOW  * 10,
@@ -494,7 +501,7 @@
         pHud,   64
       );
 
-      const hud = new Float32Array(e.memory.buffer, pHud, 34);
+      const hud = new Float32Array(e.memory.buffer, pHud, 38);
       const floorN = hud[0] | 0;
       const worldN = hud[1] | 0;
       const glowN  = hud[2] | 0;
@@ -528,6 +535,9 @@
       const bannerT   = hud[31];
       const comboCnt  = hud[32] | 0;
       const comboT    = hud[33];
+      const activeSec = hud[35] | 0;
+      const conflicts = hud[36] | 0;
+      const totalSec  = hud[37] | 0;
 
       if (wave > lastWave) {
         lastWave = wave;
@@ -555,7 +565,7 @@
         gl.useProgram(ringProg2);
         gl.uniform2f(uRingCam, camX, camY);
         gl.uniform2f(uRingView, sw, viewH);
-        gl.uniform1f(uRingZoom, ZOOM);
+        gl.uniform1f(uRingZoom, zoom);
         gl.bindVertexArray(ringVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, ringVbo);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(e.memory.buffer, pRings, ringN * 8));
@@ -566,7 +576,7 @@
         gl.useProgram(beamProg);
         gl.uniform2f(uBeamCam, camX, camY);
         gl.uniform2f(uBeamView, sw, viewH);
-        gl.uniform1f(uBeamZoom, ZOOM);
+        gl.uniform1f(uBeamZoom, zoom);
         gl.bindVertexArray(beamVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, beamVbo);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array(e.memory.buffer, pBeams, beamN * 9));
@@ -592,9 +602,9 @@
       ctx.strokeRect(sw * 0.5 - 140, 8, 280, 34);
       drawShadowText(`WAVE ${wave}   |   ${tStr}`, sw * 0.5, 14, 19, "#ffcc40", "center");
 
-      const aimTxt = autoAim ? "AIM: AUTO-CLUSTER [TAB]" : "AIM: MOUSE [TAB]";
-      drawShadowText(`FPS: ${Math.round(fpsSmooth)}   |   ${aimTxt}   |   BLOOD WASM`, 14, 10, 14, "#ddd0c8");
-      drawShadowText("[WASD] Move  [SPACE] Dash Shove  [H] +1500 Horde Surge  [M] Mute", 14, 30, 13, "#b59b94");
+      const aimTxt = autoAim ? "AIM: AUTO [TAB]" : "AIM: MOUSE [TAB]";
+      drawShadowText(`FPS: ${Math.round(fpsSmooth)}  |  SECTORS: ${activeSec}/${totalSec}  |  CONFLICTS: ${conflicts}  |  BLOOD WASM`, 14, 10, 14, "#ddd0c8");
+      drawShadowText(`${aimTxt}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K Surge`, 14, 30, 13, "#b59b94");
 
       if (bannerT > 0 && phase === 1) {
         ctx.globalAlpha = Math.min(1, bannerT * 1.4);
@@ -696,12 +706,12 @@
         ctx.fillRect(mx - 340, my - 190, 680, 365);
         ctx.strokeStyle = "#d72018"; ctx.lineWidth = 4;
         ctx.strokeRect(mx - 340, my - 190, 680, 365);
-        drawShadowText("HECKSWARM", mx, my - 164, 62, "#ff2820", "center");
-        drawShadowText("100X HORDE  //  ROCKET KNOCKBACK  //  BLOOD WASM + WEBGL2", mx, my - 90, 16, "#ffcc40", "center");
-        drawShadowText("WASD / Arrows: Move   |   Mouse: Aim Rocket Launcher", mx, my - 36, 16, "#fff", "center");
-        drawShadowText("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", mx, my - 8, 16, "#fff", "center");
-        drawShadowText("H: Unleash +1,500 Demon Surge (up to 16,000!)   |   M: Mute SFX", mx, my + 20, 16, "#ff8418", "center");
-        drawShadowText("Blast demons backward to trigger DOMINO BOWLING chain crushes!", mx, my + 54, 15, "#40ff70", "center");
+        drawShadowText("HECKSWARM 10X", mx, my - 166, 56, "#ff2820", "center");
+        drawShadowText("160,000 DEMONS // HSM + DIPLOMACY ENGINE (IDEA: GALDRE)", mx, my - 94, 15, "#ffcc40", "center");
+        drawShadowText("WASD / Arrows: Move   |   Mouse: Aim   |   Scroll / Z: Tactical Zoom", mx, my - 38, 15, "#fff", "center");
+        drawShadowText("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", mx, my - 10, 15, "#fff", "center");
+        drawShadowText("H: Unleash +15,000 Demon Surge (up to 160,000!)   |   M: Mute SFX", mx, my + 18, 15, "#ff8418", "center");
+        drawShadowText("Causal blast-radius sectors + Diplomacy simultaneous-intent bowling!", mx, my + 52, 15, "#40ff70", "center");
         ctx.fillStyle = "#d72018";
         ctx.fillRect(mx - 180, my + 98, 360, 48);
         ctx.strokeStyle = "#ffcc40"; ctx.lineWidth = 2;

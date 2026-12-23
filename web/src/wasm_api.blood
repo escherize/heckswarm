@@ -96,7 +96,9 @@ pub fn hs_step(
         toggle_auto_aim: (flags & 8) != 0
         pick_choice
     }
-    heckswarm.step_world(mut w, inp, clamped_dt)
+    provide { std.tasks.Tasks.Deterministic } {
+        heckswarm.step_world(mut w, inp, clamped_dt)
+    }
     let m: u32 = 0
     if w.sfx.rocket { m |= 1 }
     if w.sfx.explosion { m |= 2 }
@@ -143,17 +145,17 @@ pub fn hs_fill_frame(
     let ring_n: u64 = 0
     let beam_n: u64 = 0
 
-    // 1. Floor tiles
+    // 1. Floor tiles (128x128 = 8192x8192 arena)
     let tile_sz: f32 = 64.0
-    let tx0 = heckswarm.clamp_f32((min_vx / tile_sz).floor(), 0.0, 63.0).to_i32()
-    let tx1 = heckswarm.clamp_f32((max_vx / tile_sz).ceil(), 0.0, 63.0).to_i32()
-    let ty0 = heckswarm.clamp_f32((min_vy / tile_sz).floor(), 0.0, 63.0).to_i32()
-    let ty1 = heckswarm.clamp_f32((max_vy / tile_sz).ceil(), 0.0, 63.0).to_i32()
+    let tx0 = heckswarm.clamp_f32((min_vx / tile_sz).floor(), 0.0, 127.0).to_i32()
+    let tx1 = heckswarm.clamp_f32((max_vx / tile_sz).ceil(), 0.0, 127.0).to_i32()
+    let ty0 = heckswarm.clamp_f32((min_vy / tile_sz).floor(), 0.0, 127.0).to_i32()
+    let ty1 = heckswarm.clamp_f32((max_vy / tile_sz).ceil(), 0.0, 127.0).to_i32()
     let pulse = (w.time * 3.0).sin() * 0.08
 
     for ty in ty0..=ty1 {
         for tx in tx0..=tx1 {
-            let is_border = tx == 0 || ty == 0 || tx == 63 || ty == 63
+            let is_border = tx == 0 || ty == 0 || tx == 127 || ty == 127
             let is_grate = ((tx % 6) == 0 && (ty % 6) == 0) || is_border
             let cell = if is_grate { heckswarm.CELL_FLOOR_GRATE } else { heckswarm.CELL_FLOOR_STONE }
             let tr = if is_border { 0.92 + pulse } else if is_grate { 0.80 + pulse } else { 0.76 }
@@ -203,12 +205,17 @@ pub fn hs_fill_frame(
         write_sprite(mut world_out, mut world_n, pk.x, pk.y + bob, 24.0, 24.0, 0.0, heckswarm.CELL_MEDKIT, false, 1.0, 1.0, 1.0, 1.0)
     }
 
-    // 5. All visible demons (up to 16,000!)
+    // 5. All visible demons (up to 160,000 simulated; smart stride if >64k visible at satellite zoom)
     let anim_tick = (w.time * 8.0).to_u64()
-    for i in 0..w.ecount {
+    let stride: u64 = if zoom < 0.35 && w.ecount > 64000 { 2 } else { 1 }
+    let i: u64 = 0
+    while i < w.ecount {
         let x = w.ex[i]
         let y = w.ey[i]
-        if x < min_vx || x > max_vx || y < min_vy || y > max_vy { continue }
+        if x < min_vx || x > max_vx || y < min_vy || y > max_vy {
+            i += stride
+            continue
+        }
 
         let kind = w.ekind[i]
         let state = w.estate[i]
@@ -240,6 +247,7 @@ pub fn hs_fill_frame(
         let cb: f32 = if flash > 0.0 { 0.70 } else if state == heckswarm.STATE_TELEGRAPH { 0.47 } else if state == heckswarm.STATE_LAUNCHED { 0.43 } else { 1.0 }
 
         write_sprite(mut world_out, mut world_n, x, y, sz, sz, rot, cell, flip, cr, cg, cb, 1.0)
+        i += stride
     }
 
     // 6. Chainsaw orbitals
@@ -343,8 +351,8 @@ pub fn hs_fill_frame(
         }
     }
 
-    // 12. HUD state array (34 floats)
-    if hud_out.len() >= 34 {
+    // 12. HUD state array (38 floats)
+    if hud_out.len() >= 38 {
         let face_mode: f32 = if w.phase == heckswarm.PHASE_DEAD { 3.0 }
             else if w.p_hurt_flash > 0.0 { 2.0 }
             else if w.p_grin_timer > 0.0 { 1.0 }
@@ -385,6 +393,10 @@ pub fn hs_fill_frame(
         hud_out[31] = w.banner_timer
         hud_out[32] = w.combo_count.to_f32()
         hud_out[33] = w.combo_timer
+        hud_out[34] = w.worker_threads.to_f32()
+        hud_out[35] = w.active_sectors.to_f32()
+        hud_out[36] = w.diplomacy_conflicts.to_f32()
+        hud_out[37] = heckswarm.SECTOR_COUNT.to_f32()
     }
     let _ = std.hot.try_box_put<heckswarm.World>(handle, move w)
     1

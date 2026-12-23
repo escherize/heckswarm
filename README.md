@@ -1,13 +1,20 @@
-# HECKSWARM
+# HECKSWARM 10X
 
-A fast-paced DOOM-aesthetic Vampire Survivors-like built in **[Blood](https://github.com/anomalyco/blood)** (`v0.0.20`) with **100x swarming enemies (up to 16,000+ simultaneous demons)**, **rocket launcher explosive knockback with domino bowling physics**, procedural pixel art, and procedural synth audio.
+A fast-paced DOOM-aesthetic Vampire Survivors-like built in **[Blood](https://github.com/anomalyco/blood)** (`v0.0.20`) supporting **160,000 simultaneous swarming demons**, **rocket launcher explosive knockback with domino bowling physics**, procedural pixel art, and procedural synth audio.
 
-- **Play in Browser (Blood -> WebAssembly + WebGL2):** https://escherize.github.io/heckswarm/
-- **Native macOS Apple Silicon (Blood + Raylib 6.2):** https://pubshare.escherize.workers.dev/heckswarm/
+- **Play in Browser (Blood -> WebAssembly + WebGL2):** https://escherize.com/heckswarm/
+- **Native macOS Apple Silicon (Multi-core Blood + Raylib 6.2):** https://pubshare.escherize.workers.dev/heckswarm/
+
+## Parallel Architecture (credited to Galdre)
+
+The 160,000-demon engine implements **Galdre's** Hierarchical State Machines + Causal Blast-Radius + Diplomacy simultaneous-intent architecture using Blood's compile-time race-free structured concurrency (`std.tasks.par_for_chunks_mut`):
+
+1. **Conservative Causal Blast-Radius Sectors (Macro HSM):** The `8192×8192` Hell Foundry arena is partitioned into `16×16 = 256` causal sectors (`512×512` each). Every tick, sectors within causal reach of the player, any active rocket blast radius, or any active launched domino wave escalate conservatively to `SECTOR_ACTIVE` (full Micro HSM + fine `256×256` spatial hash). Distant sectors stay in `SECTOR_FLOW` (O(1) macro flow-field steering).
+2. **Diplomacy Simultaneous Turns (Lock-Free Parallelism):** Across all Apple Silicon CPU cores (`std.tasks.PoolTasks`), each worker thread receives a compile-time-proven disjoint `mut [EnemyIntent]` chunk and evaluates each demon's 2-level HSM against an immutable snapshot of the world. Demons never mutate neighbors mid-step; instead they write down simultaneous Diplomacy orders (next position/velocity/state plus boundary orders like `BowlingHit { target, vx, vy, dmg }`).
+3. **Deterministic Conflict Resolution (Adjudicator):** A fast sequential commit resolves overlapping boundary intents in strict index order—summing and clamping impulses when multiple flying demons slam into the same target in one tick (`diplomacy_conflicts`). Verified bit-for-bit identical between multi-threaded `PoolTasks` and single-threaded `Tasks.Deterministic` in `core/src/sim_tests.blood`.
 
 ## Features
 
-- **16,000-demon spatial-hash swarm engine** in pure Blood (`core/`): zero per-frame allocations, O(N) 128×128 uniform grid (~3.6 ms/frame for 10,000 active demons in native Blood).
 - **5 demon archetypes with distinct swarm behaviors:**
   - **Imps:** Boids flocking (separation + alignment) with dual-spiral pincer encirclement; enter frenzy near Barons.
   - **Pinkies:** Glow-telegraph then launch high-speed pack stampedes.
@@ -15,6 +22,7 @@ A fast-paced DOOM-aesthetic Vampire Survivors-like built in **[Blood](https://gi
   - **Lost Souls:** Flaming skulls weaving in sinusoidal kamikaze flocks.
   - **Barons of Hell:** Armored horde commanders that frenzy nearby Imps and drop mega-XP + Medkits.
 - **Explosive Rocket Knockback & Domino Bowling:** Rockets blast radial craters through the horde, sending demons tumbling backward (`STATE_LAUNCHED`) and slamming into demons behind them to transfer momentum and deal chain crush damage.
+- **Tactical Zoom (`Scroll` / `Z`):** Zoom smoothly from close-up DOOM action out to a satellite view of tens of thousands of swarming demons parting around rocket shockwaves.
 - **Level-up Arsenal:** Heckfire Salvos, Mega Warheads, Cluster Bombs, Super Shotgun cone knockback, Chainsaw Orbitals, BFG-9000 piercing plasma orbs with lightning tendrils, Praetor Boots, and Argent Magnet.
 - **Zero External Assets:** 256×256 DOOM pixel-art sprite atlas and 9 crunchy 16-bit PCM synth SFX generated directly in Blood at startup.
 
@@ -24,20 +32,18 @@ A fast-paced DOOM-aesthetic Vampire Survivors-like built in **[Blood](https://gi
 |---|---|
 | `WASD` / Arrows | Move |
 | Mouse | Aim Rocket Launcher |
+| `Scroll` / `Z` | Tactical Zoom (zoom out to admire the 160K swarm!) |
 | `TAB` | Toggle Auto-Cluster Aim |
 | `SPACE` / `SHIFT` | Shockwave Dash (brief i-frames + radial shove) |
-| `H` | Unleash **+1,500 Demon Surge** on demand (up to 16,000!) |
+| `H` | Unleash **+15,000 Demon Surge** on demand (up to 160,000!) |
 | `1` / `2` / `3` or Click | Pick Level-Up Upgrade |
 | `P` / `ESC` | Pause / Resume |
 | `M` | Mute / Unmute SFX |
 
-## Workspace Layout
+## Credits
 
-- `core/` (`heckswarm_core`): 100% pure portable Blood simulation, spatial grid, procedural DOOM atlas, and PCM synth SFX.
-- `raylib/` (`raylib`): macOS Raylib 6.2 FFI bindings + batched `rlgl` renderer (inspired by [`spinualexandru/raylib-blood`](https://github.com/spinualexandru/raylib-blood)).
-- `game/` (`heckswarm`): Native macOS desktop binary.
-- `web/` (`heckswarm_web`): Freestanding `wasm32-unknown-unknown` `--emit cdylib` exports (118 KB `.wasm`, zero host imports, zero `std.Unsafe`, using `std.hot` handle storage).
-- `docs/`: GitHub Pages static bundle (`index.html` WebGL2 instanced renderer + `heckswarm.wasm`).
+- Parallel HSM + Causal Blast-Radius + Diplomacy simultaneous-intent architecture idea: **Galdre**
+- Blood FFI pattern inspired by [`spinualexandru/raylib-blood`](https://github.com/spinualexandru/raylib-blood)
 
 ## Build from Source (macOS Apple Silicon)
 

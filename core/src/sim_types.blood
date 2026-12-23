@@ -1,21 +1,39 @@
 namespace heckswarm
 
-pub const ARENA_SIZE: f32 = 4096.0
-pub const ARENA_HALF: f32 = 2048.0
+// HECKSWARM 10X — 160,000-Demon Swarm Engine
+// Parallel architecture credited to Galdre:
+//   1. Hierarchical State Machines (Macro Sector Flow-Field -> Micro Local Action)
+//   2. Conservative Causal Blast-Radius Partitioning (16x16 = 256 sectors)
+//   3. Diplomacy-style Simultaneous Intents + Deterministic Conflict Resolution
+//      via Blood's compile-time race-free `std.tasks.par_for_chunks_mut`.
+
+pub const ARENA_SIZE: f32 = 8192.0
+pub const ARENA_HALF: f32 = 4096.0
 pub const ARENA_MARGIN: f32 = 64.0
 
-pub const GRID_DIM: i32 = 128
-pub const GRID_CELLS: u64 = 16384
+// Fine spatial hash grid (256x256 cells of 32px = 8192px)
+pub const GRID_DIM: i32 = 256
+pub const GRID_CELLS: u64 = 65536
 pub const CELL_SIZE: f32 = 32.0
 pub const INV_CELL_SIZE: f32 = 1.0 / 32.0
 
-pub const MAX_ENEMIES: u64 = 16000
-pub const MAX_ROCKETS: u64 = 512
+// Coarse Causal Blast-Radius Sectors (16x16 sectors of 512px = 8192px)
+pub const SECTOR_DIM: i32 = 16
+pub const SECTOR_COUNT: u64 = 256
+pub const SECTOR_SIZE: f32 = 512.0
+pub const INV_SECTOR_SIZE: f32 = 1.0 / 512.0
+
+pub const SECTOR_FLOW: u8 = 0
+pub const SECTOR_ACTIVE: u8 = 1
+
+// 10x enemy cap: 160,000 simultaneous swarming demons!
+pub const MAX_ENEMIES: u64 = 160000
+pub const MAX_ROCKETS: u64 = 768
 pub const MAX_ESHOTS: u64 = 1024
 pub const MAX_GEMS: u64 = 4000
 pub const MAX_PICKUPS: u64 = 64
-pub const MAX_DECALS: u64 = 6000
-pub const MAX_PARTICLES: u64 = 3000
+pub const MAX_DECALS: u64 = 8000
+pub const MAX_PARTICLES: u64 = 3500
 pub const MAX_RINGS: u64 = 256
 pub const MAX_BEAMS: u64 = 256
 
@@ -26,7 +44,7 @@ pub const KIND_CACO: u8 = 2
 pub const KIND_SOUL: u8 = 3
 pub const KIND_BARON: u8 = 4
 
-// Enemy states
+// Micro HSM states
 pub const STATE_CHASE: u8 = 0
 pub const STATE_TELEGRAPH: u8 = 1
 pub const STATE_CHARGE: u8 = 2
@@ -55,6 +73,38 @@ pub struct Pillar {
     pub x: f32
     pub y: f32
     pub radius: f32
+}
+
+// Diplomacy simultaneous-turn order emitted per demon by parallel HSM workers.
+// Zero shared writes during worker pass; resolved deterministically in adjudication.
+@derive(Copy)
+pub struct EnemyIntent {
+    pub nx: f32
+    pub ny: f32
+    pub nvx: f32
+    pub nvy: f32
+    pub timer: f32
+    pub flash: f32
+    pub state: u8
+    pub wall_slam: bool
+    pub shoot_fireball: bool
+    pub player_dmg: f32
+    pub bowl_target: i32
+    pub bowl_vx: f32
+    pub bowl_vy: f32
+    pub bowl_dmg: f32
+    pub shot_vx: f32
+    pub shot_vy: f32
+}
+
+pub fn empty_intent() -> EnemyIntent {
+    EnemyIntent {
+        nx: 0.0, ny: 0.0, nvx: 0.0, nvy: 0.0
+        timer: 0.0, flash: 0.0, state: STATE_CHASE
+        wall_slam: false, shoot_fireball: false, player_dmg: 0.0
+        bowl_target: -1, bowl_vx: 0.0, bowl_vy: 0.0, bowl_dmg: 0.0
+        shot_vx: 0.0, shot_vy: 0.0
+    }
 }
 
 @derive(Copy)
@@ -197,6 +247,7 @@ pub fn empty_sfx_events() -> SfxEvents {
 pub struct World {
     pub phase: u8
     pub time: f32
+    pub tick_id: u32
     pub rng: Rng
 
     // Player
@@ -228,6 +279,11 @@ pub struct World {
     pub peak_swarm: u64
     pub magnet_range: f32
     pub auto_aim: bool
+
+    // Parallel HSM + Diplomacy Telemetry (credited to Galdre)
+    pub worker_threads: u32
+    pub active_sectors: u32
+    pub diplomacy_conflicts: u64
 
     // Rocket launcher stats
     pub rocket_cd: f32
@@ -280,7 +336,13 @@ pub struct World {
     pub estate: Vec<u8>
     pub eflank: Vec<i8>
 
-    // Uniform Spatial Hash Grid (128x128)
+    // Preallocated Diplomacy simultaneous-intent buffer + conflict tracker
+    pub intents: Vec<EnemyIntent>
+    pub bowl_hit_tick: Vec<u32>
+
+    // 2-Tier Spatial Hierarchy: Coarse Causal Sectors (16x16) + Fine Hash Grid (256x256)
+    pub sector_mode: Vec<u8>
+    pub sector_launched: Vec<u8>
     pub grid_head: Vec<i32>
     pub grid_next: Vec<i32>
 

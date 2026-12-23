@@ -30,6 +30,7 @@ Package {
             "hs_is_mouse_pressed"
             "hs_get_mouse_x"
             "hs_get_mouse_y"
+            "hs_get_mouse_wheel"
             "hs_init_audio"
             "hs_close_audio"
             "hs_load_sound_pcm"

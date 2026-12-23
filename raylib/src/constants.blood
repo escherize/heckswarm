@@ -12,6 +12,7 @@ pub const KEY_P: i32 = 80
 pub const KEY_R: i32 = 82
 pub const KEY_S: i32 = 83
 pub const KEY_W: i32 = 87
+pub const KEY_Z: i32 = 90
 pub const KEY_ESCAPE: i32 = 256
 pub const KEY_ENTER: i32 = 257
 pub const KEY_TAB: i32 = 258

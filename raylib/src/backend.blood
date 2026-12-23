@@ -35,6 +35,7 @@ pub extern service Backend {
     priv fn is_mouse_pressed_raw(btn: i32) -> bool = "hs_is_mouse_pressed"
     priv fn get_mouse_x_raw() -> f32 = "hs_get_mouse_x"
     priv fn get_mouse_y_raw() -> f32 = "hs_get_mouse_y"
+    priv fn get_mouse_wheel_raw() -> f32 = "hs_get_mouse_wheel"
 
     priv fn init_audio_raw() = "hs_init_audio"
     priv fn close_audio_raw() = "hs_close_audio"

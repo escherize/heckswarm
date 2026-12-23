@@ -324,6 +324,10 @@ float hs_get_mouse_y(void) {
     return (float)GetMouseY();
 }
 
+float hs_get_mouse_wheel(void) {
+    return GetMouseWheelMove();
+}
+
 void hs_init_audio(void) {
     if (!g_audio_ready) {
         InitAudioDevice();

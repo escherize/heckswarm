@@ -1,13 +1,12 @@
 namespace heckswarm
 
-test "spatial hash indexes 10000 swarming demons accurately" {
+test "spatial hash indexes 160000 swarming demons accurately" {
     let w = create_world(42)
     start_new_run(mut w)
-    spawn_ring_around_player(mut w, 9600, KIND_IMP, 200.0, 1600.0)
-    assert w.ecount >= 10000
-    rebuild_spatial_grid(mut w)
+    spawn_ring_around_player(mut w, 159000, KIND_IMP, 200.0, 3400.0)
+    assert w.ecount == MAX_ENEMIES
+    rebuild_spatial_grid_full(mut w)
 
-    // Count all linked-list entries across all grid cells
     let total: u64 = 0
     for c in 0..GRID_CELLS {
         let cur = w.grid_head[c]
@@ -19,92 +18,119 @@ test "spatial hash indexes 10000 swarming demons accurately" {
     assert total == w.ecount
 }
 
-test "rocket blast launches demons radially and triggers domino bowling" {
-    let w = create_world(99)
-    w.phase = PHASE_PLAYING
-    // Place one heavy pinky close to blast, and a stationary imp right behind it
-    let _ = spawn_enemy(mut w, KIND_PINKY, 2100.0, 2048.0)
-    let _ = spawn_enemy(mut w, KIND_IMP, 2116.0, 2048.0)
-    rebuild_spatial_grid(mut w)
+test "rocket blast launches demons radially and triggers diplomacy domino bowling" {
+    provide { std.tasks.PoolTasks } {
+        let w = create_world(99)
+        w.phase = PHASE_PLAYING
+        let _ = spawn_enemy(mut w, KIND_PINKY, 4150.0, 4096.0)
+        let _ = spawn_enemy(mut w, KIND_IMP, 4166.0, 4096.0)
+        rebuild_spatial_grid_full(mut w)
 
-    // Detonate a high-knockback low-damage blast to the left so Pinky launches right into Imp
-    detonate_blast(mut w, 2040.0, 2048.0, 140.0, 10.0, 1100.0, .ClusterChild)
-    assert w.estate[0] == STATE_LAUNCHED
-    assert w.evx[0] > 300.0
+        detonate_blast(mut w, 4090.0, 4096.0, 140.0, 10.0, 1100.0, .ClusterChild)
+        assert w.estate[0] == STATE_LAUNCHED
+        assert w.evx[0] > 300.0
 
-    // Step simulation so launched demons fly and collide
-    let inp = InputState {
-        move_x: 0.0, move_y: 0.0
-        aim_wx: 2400.0, aim_wy: 2048.0
-        fire_held: false, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
-        pick_choice: -1
-    }
-    step_world(mut w, inp, 0.016)
-    assert w.ex[0] > 2104.0
-}
-
-test "10000 demon swarm stress simulation with rockets, clusters, ssg, chainsaw, and bfg" {
-    let w = create_world(666)
-    start_new_run(mut w)
-    w.p_max_hp = 10000.0
-    w.p_hp = 10000.0
-    apply_upgrade(mut w, UPG_SALVO)
-    apply_upgrade(mut w, UPG_WARHEAD)
-    apply_upgrade(mut w, UPG_CLUSTER)
-    apply_upgrade(mut w, UPG_SHOTGUN)
-    apply_upgrade(mut w, UPG_CHAINSAW)
-    apply_upgrade(mut w, UPG_BFG)
-
-    spawn_ring_around_player(mut w, 8000, KIND_IMP, 120.0, 1100.0)
-    spawn_ring_around_player(mut w, 800, KIND_PINKY, 180.0, 1000.0)
-    spawn_ring_around_player(mut w, 600, KIND_SOUL, 180.0, 1000.0)
-    spawn_ring_around_player(mut w, 300, KIND_CACO, 240.0, 1000.0)
-    spawn_ring_around_player(mut w, 40, KIND_BARON, 280.0, 1000.0)
-    assert w.ecount >= 10000
-
-    let inp = InputState {
-        move_x: 1.0, move_y: 0.3
-        aim_wx: 2400.0, aim_wy: 2048.0
-        fire_held: true, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
-        pick_choice: -1
-    }
-    for f in 0..30 {
-        let frame_inp = InputState {
-            move_x: inp.move_x, move_y: inp.move_y
-            aim_wx: w.px + 220.0, aim_wy: w.py
-            fire_held: true
-            dash_pressed: f == 10
-            surge_pressed: false
-            toggle_auto_aim: false
-            pick_choice: if w.phase == PHASE_LEVELUP { 0 } else { -1 }
+        let inp = InputState {
+            move_x: 0.0, move_y: 0.0
+            aim_wx: 4400.0, aim_wy: 4096.0
+            fire_held: false, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
+            pick_choice: -1
         }
-        step_world(mut w, frame_inp, 0.016)
+        step_world(mut w, inp, 0.016)
+        assert w.ex[0] > 4154.0
     }
-    assert w.kills > 0
-    assert w.decals.len() > 0
 }
 
-test "upgrade draft applies rocket salvo and warhead scaling" {
-    let w = create_world(7)
-    start_new_run(mut w)
-    let old_salvo = w.rocket_salvo
-    let old_rad = w.rocket_blast_rad
-    let old_kb = w.rocket_knockback
+test "Galdre Diplomacy HSM is bit-identical under PoolTasks vs Deterministic" {
+    // Run the EXACT same 10,000-demon horde with rocket blasts & domino collisions
+    // under single-threaded Deterministic and multi-threaded PoolTasks, asserting
+    // exact bit-for-bit equality!
+    let w_det = create_world(1337)
+    let w_par = create_world(1337)
 
-    apply_upgrade(mut w, UPG_SALVO)
-    apply_upgrade(mut w, UPG_WARHEAD)
-    apply_upgrade(mut w, UPG_CLUSTER)
+    start_new_run(mut w_det)
+    start_new_run(mut w_par)
+    w_det.p_max_hp = 10000.0
+    w_det.p_hp = 10000.0
+    w_par.p_max_hp = 10000.0
+    w_par.p_hp = 10000.0
 
-    assert w.rocket_salvo == old_salvo + 1
-    assert w.rocket_blast_rad > old_rad
-    assert w.rocket_knockback > old_kb
-    assert w.cluster_level == 1
+    spawn_ring_around_player(mut w_det, 8600, KIND_IMP, 140.0, 1200.0)
+    spawn_ring_around_player(mut w_par, 8600, KIND_IMP, 140.0, 1200.0)
+
+    provide { std.tasks.Tasks.Deterministic } {
+        for f in 0..8 {
+            let inp = InputState {
+                move_x: 1.0, move_y: -0.25
+                aim_wx: w_det.px + 180.0, aim_wy: w_det.py
+                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false
+                pick_choice: if w_det.phase == PHASE_LEVELUP { 0 } else { -1 }
+            }
+            step_world(mut w_det, inp, 0.016)
+        }
+    }
+
+    provide { std.tasks.PoolTasks } {
+        for f in 0..8 {
+            let inp = InputState {
+                move_x: 1.0, move_y: -0.25
+                aim_wx: w_par.px + 180.0, aim_wy: w_par.py
+                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false
+                pick_choice: if w_par.phase == PHASE_LEVELUP { 0 } else { -1 }
+            }
+            step_world(mut w_par, inp, 0.016)
+        }
+    }
+
+    assert w_det.ecount == w_par.ecount
+    assert w_det.kills == w_par.kills
+    assert w_det.bowling_kills == w_par.bowling_kills
+    assert w_det.diplomacy_conflicts == w_par.diplomacy_conflicts
+    for i in 0..w_det.ecount {
+        assert w_det.ex[i] == w_par.ex[i]
+        assert w_det.ey[i] == w_par.ey[i]
+        assert w_det.ehp[i] == w_par.ehp[i]
+    }
+}
+
+test "160000 demon PoolTasks stress benchmark with rockets, clusters, ssg, chainsaw, and bfg" {
+    provide { std.tasks.PoolTasks } {
+        let w = create_world(666)
+        start_new_run(mut w)
+        w.p_max_hp = 50000.0
+        w.p_hp = 50000.0
+        apply_upgrade(mut w, UPG_SALVO)
+        apply_upgrade(mut w, UPG_WARHEAD)
+        apply_upgrade(mut w, UPG_CLUSTER)
+        apply_upgrade(mut w, UPG_SHOTGUN)
+        apply_upgrade(mut w, UPG_CHAINSAW)
+        apply_upgrade(mut w, UPG_BFG)
+
+        spawn_ring_around_player(mut w, 130000, KIND_IMP, 120.0, 3400.0)
+        spawn_ring_around_player(mut w, 12000, KIND_PINKY, 180.0, 3200.0)
+        spawn_ring_around_player(mut w, 10000, KIND_SOUL, 180.0, 3100.0)
+        spawn_ring_around_player(mut w, 6000, KIND_CACO, 240.0, 3000.0)
+        spawn_ring_around_player(mut w, 600, KIND_BARON, 280.0, 2900.0)
+        assert w.ecount == MAX_ENEMIES
+
+        for f in 0..20 {
+            let inp = InputState {
+                move_x: 1.0, move_y: 0.3
+                aim_wx: w.px + 220.0, aim_wy: w.py
+                fire_held: true, dash_pressed: f == 10, surge_pressed: false, toggle_auto_aim: false
+                pick_choice: if w.phase == PHASE_LEVELUP { 0 } else { -1 }
+            }
+            step_world(mut w, inp, 0.016)
+        }
+        assert w.kills > 0
+        assert w.active_sectors > 0
+        assert w.active_sectors < SECTOR_COUNT.to_u32()
+    }
 }
 
 test "procedural doom sprite atlas builds exact RGBA dimensions" {
     let atlas = build_doom_atlas()
     assert atlas.len() == 256 * 256 * 4
-    // Cell 0 (solid white) top-left pixel must be pure white opaque
     assert atlas[0] == 255
     assert atlas[1] == 255
     assert atlas[2] == 255

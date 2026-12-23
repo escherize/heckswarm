@@ -11,9 +11,9 @@ pub struct RenderBufs {
 
 pub fn create_render_bufs() -> RenderBufs {
     RenderBufs {
-        floor_sprites: Vec.with_capacity<raylib.SpriteCmd>(8192)
-        world_sprites: Vec.with_capacity<raylib.SpriteCmd>(20000)
-        glow_sprites: Vec.with_capacity<raylib.SpriteCmd>(4096)
+        floor_sprites: Vec.with_capacity<raylib.SpriteCmd>(16384)
+        world_sprites: Vec.with_capacity<raylib.SpriteCmd>(68000)
+        glow_sprites: Vec.with_capacity<raylib.SpriteCmd>(5000)
         hud_sprites: Vec.with_capacity<raylib.SpriteCmd>(32)
         ring_cmds: Vec.with_capacity<raylib.RingCmd>(512)
         beam_cmds: Vec.with_capacity<raylib.BeamCmd>(512)
@@ -39,7 +39,8 @@ pub fn render_world(
     sh: i32,
     fps: i32,
     mouse_x: f32,
-    mouse_y: f32
+    mouse_y: f32,
+    zoom: f32
 ) needs { raylib.Backend } {
     bufs.floor_sprites.clear()
     bufs.world_sprites.clear()
@@ -48,8 +49,6 @@ pub fn render_world(
     bufs.ring_cmds.clear()
     bufs.beam_cmds.clear()
 
-    // Camera zoom slightly zoomed out so you see massive swarms & huge knockback waves!
-    let zoom: f32 = 0.88
     let hud_h: i32 = 94
     let view_h = (sh - hud_h).to_f32()
     let off_x = sw.to_f32() * 0.5
@@ -68,17 +67,17 @@ pub fn render_world(
     let min_vy = cam_y - half_h
     let max_vy = cam_y + half_h
 
-    // 1. Visible Hell Floor Tiles (64x64 world tiles)
+    // 1. Visible Hell Floor Tiles (64x64 world tiles across 8192x8192 arena = 128x128 tiles)
     let tile_sz: f32 = 64.0
-    let tx0 = clamp_f32((min_vx / tile_sz).floor(), 0.0, 63.0).to_i32()
-    let tx1 = clamp_f32((max_vx / tile_sz).ceil(), 0.0, 63.0).to_i32()
-    let ty0 = clamp_f32((min_vy / tile_sz).floor(), 0.0, 63.0).to_i32()
-    let ty1 = clamp_f32((max_vy / tile_sz).ceil(), 0.0, 63.0).to_i32()
+    let tx0 = clamp_f32((min_vx / tile_sz).floor(), 0.0, 127.0).to_i32()
+    let tx1 = clamp_f32((max_vx / tile_sz).ceil(), 0.0, 127.0).to_i32()
+    let ty0 = clamp_f32((min_vy / tile_sz).floor(), 0.0, 127.0).to_i32()
+    let ty1 = clamp_f32((max_vy / tile_sz).ceil(), 0.0, 127.0).to_i32()
 
     let pulse = ((w.time * 3.0).sin() * 20.0).to_i32()
     for ty in ty0..=ty1 {
         for tx in tx0..=tx1 {
-            let is_border = tx == 0 || ty == 0 || tx == 63 || ty == 63
+            let is_border = tx == 0 || ty == 0 || tx == 127 || ty == 127
             let is_grate = ((tx % 6) == 0 && (ty % 6) == 0) || is_border
             let cell = if is_grate { CELL_FLOOR_GRATE } else { CELL_FLOOR_STONE }
             let tint_r: u8 = if is_border { clamp_u8_i32(235 + pulse) } else if is_grate { clamp_u8_i32(205 + pulse) } else { 195 }
@@ -159,12 +158,18 @@ pub fn render_world(
         })
     }
 
-    // 5. ALL ACTIVE DEMONS (frustum culled, single GPU batch!)
+    // 5. ALL VISIBLE DEMONS (single GPU batch, capped to 64k visible when zoomed all the way out)
     let anim_tick = (w.time * 8.0).to_u64()
-    for i in 0..w.ecount {
+    let stride: u64 = if zoom < 0.35 && w.ecount > 64000 { 2 } else { 1 }
+    let i: u64 = 0
+    while i < w.ecount {
+        if bufs.world_sprites.len() >= 65500 { break }
         let x = w.ex[i]
         let y = w.ey[i]
-        if x < min_vx || x > max_vx || y < min_vy || y > max_vy { continue }
+        if x < min_vx || x > max_vx || y < min_vy || y > max_vy {
+            i += stride
+            continue
+        }
 
         let kind = w.ekind[i]
         let state = w.estate[i]
@@ -227,6 +232,7 @@ pub fn render_world(
             r, g, b, a: 255
             flip_x: flip, pad: 0
         })
+        i += stride
     }
 
     // 6. Chainsaw Orbitals
@@ -420,10 +426,10 @@ priv fn render_top_hud(w: World, sw: i32, fps: i32) needs { raylib.Backend } {
     raylib.draw_rect_lines(sw / 2 - 140, 8, 280, 34, 2, raylib.rgba(165, 32, 26, 230))
     draw_centered_text("WAVE ${w.wave}   |   ${timer_str}", sw / 2, 15, 20, raylib.AMBER)
 
-    // Top-left FPS + Aim mode + Controls hint
-    let aim_label = if w.auto_aim { "AIM: AUTO-CLUSTER [TAB]" } else { "AIM: MOUSE [TAB]" }
-    draw_shadow_text("FPS: ${fps}   |   ${aim_label}", 14, 12, 16, raylib.rgba(215, 205, 195, 225))
-    draw_shadow_text("[WASD] Move  [SPACE] Dash Shove  [H] +1500 Horde Surge  [M] Mute", 14, 34, 14, raylib.rgba(175, 150, 145, 200))
+    // Top-left FPS + HSM/Diplomacy telemetry + Controls hint
+    let aim_label = if w.auto_aim { "AIM: AUTO [TAB]" } else { "AIM: MOUSE [TAB]" }
+    draw_shadow_text("FPS: ${fps}  |  THREADS: ${w.worker_threads}  |  SECTORS: ${w.active_sectors}/256  |  CONFLICTS: ${w.diplomacy_conflicts}", 14, 10, 15, raylib.rgba(225, 215, 200, 235))
+    draw_shadow_text("${aim_label}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K Surge", 14, 30, 14, raylib.rgba(180, 155, 148, 210))
 
     // Wave announcement banner
     if w.banner_timer > 0.0 && w.phase == PHASE_PLAYING {
@@ -528,13 +534,13 @@ priv fn render_title_overlay(sw: i32, sh: i32) needs { raylib.Backend } {
     raylib.draw_rect(cx - 340, cy - 190, 680, 360, raylib.rgba(26, 14, 16, 245))
     raylib.draw_rect_lines(cx - 340, cy - 190, 680, 360, 4, raylib.DOOM_RED)
 
-    draw_centered_text("HECKSWARM", cx, cy - 160, 68, raylib.DOOM_RED)
-    draw_centered_text("100X HORDE  //  ROCKET KNOCKBACK  //  BLOOD + RAYLIB", cx, cy - 86, 18, raylib.AMBER)
+    draw_centered_text("HECKSWARM 10X", cx, cy - 166, 62, raylib.DOOM_RED)
+    draw_centered_text("160,000 DEMONS  //  HSM + DIPLOMACY PARALLEL ENGINE (IDEA: GALDRE)", cx, cy - 92, 16, raylib.AMBER)
 
-    draw_centered_text("WASD / Arrows: Move   |   Mouse: Aim Rocket Launcher", cx, cy - 32, 18, raylib.WHITE)
-    draw_centered_text("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", cx, cy - 4, 18, raylib.WHITE)
-    draw_centered_text("H: Unleash +1,500 Demon Surge (up to 16,000!)   |   M: Mute SFX", cx, cy + 24, 18, raylib.HELL_ORANGE)
-    draw_centered_text("Blast demons backward to trigger DOMINO BOWLING chain crushes!", cx, cy + 58, 17, raylib.ARGENT_GREEN)
+    draw_centered_text("WASD / Arrows: Move   |   Mouse: Aim   |   Scroll / Z: Tactical Zoom", cx, cy - 36, 17, raylib.WHITE)
+    draw_centered_text("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", cx, cy - 8, 17, raylib.WHITE)
+    draw_centered_text("H: Unleash +15,000 Demon Surge (up to 160,000!)   |   M: Mute SFX", cx, cy + 20, 17, raylib.HELL_ORANGE)
+    draw_centered_text("Causal blast-radius sectors + Diplomacy simultaneous-intent bowling!", cx, cy + 54, 16, raylib.ARGENT_GREEN)
 
     raylib.draw_rect(cx - 170, cy + 102, 340, 46, raylib.DOOM_RED)
     raylib.draw_rect_lines(cx - 170, cy + 102, 340, 46, 2, raylib.AMBER)
