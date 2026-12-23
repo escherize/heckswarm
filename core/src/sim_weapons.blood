@@ -257,8 +257,8 @@ pub fn detonate_blast(
         })
     }
 
-    // Screen shake scales with blast radius & kill count
-    let shake_add = clamp_f32(radius * 0.055 + blast_kills.to_f32() * 0.18, 4.0, 20.0)
+    // Screen shake reduced by 75% per playtest feedback
+    let shake_add = clamp_f32(radius * 0.014 + blast_kills.to_f32() * 0.045, 1.0, 4.8)
     if shake_add > w.shake { w.shake = shake_add }
     if blast_kills >= 12 {
         w.p_grin_timer = 1.0
@@ -369,7 +369,7 @@ pub fn fire_rocket_salvo(mut w: World, dir_x: f32, dir_y: f32) {
         max_life: 0.08
         r: 255, g: 200, b: 80
     })
-    if w.shake < 3.0 { w.shake = 3.0 }
+    if w.shake < 0.75 { w.shake = 0.75 }
     w.sfx.rocket = true
 }
 
@@ -441,7 +441,7 @@ pub fn fire_super_shotgun(mut w: World, dir_x: f32, dir_y: f32) {
         }
     }
 
-    if w.shake < 7.0 { w.shake = 7.0 }
+    if w.shake < 1.75 { w.shake = 1.75 }
     w.sfx.shotgun = true
 }
 

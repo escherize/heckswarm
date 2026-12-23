@@ -36,6 +36,7 @@ The 160,000-demon engine implements **Galdre's** Hierarchical State Machines + C
 | `TAB` | Toggle Auto-Cluster Aim |
 | `SPACE` / `SHIFT` | Shockwave Dash (brief i-frames + radial shove) |
 | `H` | Unleash **+15,000 Demon Surge** on demand (up to 160,000!) |
+| `G` | Toggle **God Mode** (`IDDQD`, invulnerable + full HP) |
 | `1` / `2` / `3` or Click | Pick Level-Up Upgrade |
 | `P` / `ESC` | Pause / Resume |
 | `M` | Mute / Unmute SFX |

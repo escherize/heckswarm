@@ -428,8 +428,9 @@ priv fn render_top_hud(w: World, sw: i32, fps: i32) needs { raylib.Backend } {
 
     // Top-left FPS + HSM/Diplomacy telemetry + Controls hint
     let aim_label = if w.auto_aim { "AIM: AUTO [TAB]" } else { "AIM: MOUSE [TAB]" }
-    draw_shadow_text("FPS: ${fps}  |  THREADS: ${w.worker_threads}  |  SECTORS: ${w.active_sectors}/256  |  CONFLICTS: ${w.diplomacy_conflicts}", 14, 10, 15, raylib.rgba(225, 215, 200, 235))
-    draw_shadow_text("${aim_label}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K Surge", 14, 30, 14, raylib.rgba(180, 155, 148, 210))
+    let god_label = if w.god_mode { "  |  GOD MODE [G]" } else { "" }
+    draw_shadow_text("FPS: ${fps}  |  THREADS: ${w.worker_threads}  |  SECTORS: ${w.active_sectors}/256  |  CONFLICTS: ${w.diplomacy_conflicts}${god_label}", 14, 10, 15, if w.god_mode { raylib.AMBER } else { raylib.rgba(225, 215, 200, 235) })
+    draw_shadow_text("${aim_label}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K  [G] God Mode", 14, 30, 14, raylib.rgba(180, 155, 148, 210))
 
     // Wave announcement banner
     if w.banner_timer > 0.0 && w.phase == PHASE_PLAYING {
@@ -486,13 +487,14 @@ priv fn render_doom_statusbar(
     })
     raylib.draw_sprites_batch(atlas_tex, ATLAS_GRID, ATLAS_GRID, bufs.hud_sprites.view_of())
 
-    // Left Panel 1: HEALTH
+    // Left Panel 1: HEALTH (gold in God Mode)
     let hp_pct = ((w.p_hp / w.p_max_hp) * 100.0).to_i32()
-    let hp_col = if hp_pct <= 30 { raylib.DOOM_RED } else if hp_pct <= 60 { raylib.HELL_ORANGE } else { raylib.rgb(240, 48, 36) }
+    let hp_col = if w.god_mode { raylib.AMBER } else if hp_pct <= 30 { raylib.DOOM_RED } else if hp_pct <= 60 { raylib.HELL_ORANGE } else { raylib.rgb(240, 48, 36) }
     raylib.draw_rect(18, y0 + 10, 210, 74, raylib.rgba(22, 20, 24, 255))
-    raylib.draw_rect_lines(18, y0 + 10, 210, 74, 2, raylib.STEEL_MID)
-    draw_shadow_text("${hp_pct}%", 32, y0 + 16, 36, hp_col)
-    draw_shadow_text("HEALTH", 32, y0 + 58, 16, raylib.STEEL_LIGHT)
+    raylib.draw_rect_lines(18, y0 + 10, 210, 74, 2, if w.god_mode { raylib.AMBER } else { raylib.STEEL_MID })
+    let hp_txt = if w.god_mode { "GOD" } else { "${hp_pct}%" }
+    draw_shadow_text(hp_txt, 32, y0 + 16, 36, hp_col)
+    draw_shadow_text(if w.god_mode { "IDDQD [G]" } else { "HEALTH" }, 32, y0 + 58, 16, if w.god_mode { raylib.AMBER } else { raylib.STEEL_LIGHT })
     // Mini health bar
     let hb_w = (clamp_f32(w.p_hp / w.p_max_hp, 0.0, 1.0) * 84.0).to_i32()
     raylib.draw_rect(130, y0 + 30, 84, 14, raylib.rgba(52, 12, 14, 255))
@@ -539,7 +541,7 @@ priv fn render_title_overlay(sw: i32, sh: i32) needs { raylib.Backend } {
 
     draw_centered_text("WASD / Arrows: Move   |   Mouse: Aim   |   Scroll / Z: Tactical Zoom", cx, cy - 36, 17, raylib.WHITE)
     draw_centered_text("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", cx, cy - 8, 17, raylib.WHITE)
-    draw_centered_text("H: Unleash +15,000 Demon Surge (up to 160,000!)   |   M: Mute SFX", cx, cy + 20, 17, raylib.HELL_ORANGE)
+    draw_centered_text("H: Unleash +15,000 Demon Surge (up to 160K!)   |   G: God Mode   |   M: Mute", cx, cy + 20, 17, raylib.HELL_ORANGE)
     draw_centered_text("Causal blast-radius sectors + Diplomacy simultaneous-intent bowling!", cx, cy + 54, 16, raylib.ARGENT_GREEN)
 
     raylib.draw_rect(cx - 170, cy + 102, 340, 46, raylib.DOOM_RED)

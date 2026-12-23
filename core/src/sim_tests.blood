@@ -33,7 +33,7 @@ test "rocket blast launches demons radially and triggers diplomacy domino bowlin
         let inp = InputState {
             move_x: 0.0, move_y: 0.0
             aim_wx: 4400.0, aim_wy: 4096.0
-            fire_held: false, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false
+            fire_held: false, dash_pressed: false, surge_pressed: false, toggle_auto_aim: false, toggle_god_mode: false
             pick_choice: -1
         }
         step_world(mut w, inp, 0.016)
@@ -63,7 +63,7 @@ test "Galdre Diplomacy HSM is bit-identical under PoolTasks vs Deterministic" {
             let inp = InputState {
                 move_x: 1.0, move_y: -0.25
                 aim_wx: w_det.px + 180.0, aim_wy: w_det.py
-                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false
+                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false, toggle_god_mode: false
                 pick_choice: if w_det.phase == PHASE_LEVELUP { 0 } else { -1 }
             }
             step_world(mut w_det, inp, 0.016)
@@ -75,7 +75,7 @@ test "Galdre Diplomacy HSM is bit-identical under PoolTasks vs Deterministic" {
             let inp = InputState {
                 move_x: 1.0, move_y: -0.25
                 aim_wx: w_par.px + 180.0, aim_wy: w_par.py
-                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false
+                fire_held: true, dash_pressed: f == 3, surge_pressed: false, toggle_auto_aim: false, toggle_god_mode: false
                 pick_choice: if w_par.phase == PHASE_LEVELUP { 0 } else { -1 }
             }
             step_world(mut w_par, inp, 0.016)
@@ -117,7 +117,7 @@ test "160000 demon PoolTasks stress benchmark with rockets, clusters, ssg, chain
             let inp = InputState {
                 move_x: 1.0, move_y: 0.3
                 aim_wx: w.px + 220.0, aim_wy: w.py
-                fire_held: true, dash_pressed: f == 10, surge_pressed: false, toggle_auto_aim: false
+                fire_held: true, dash_pressed: f == 10, surge_pressed: false, toggle_auto_aim: false, toggle_god_mode: false
                 pick_choice: if w.phase == PHASE_LEVELUP { 0 } else { -1 }
             }
             step_world(mut w, inp, 0.016)
@@ -135,4 +135,27 @@ test "procedural doom sprite atlas builds exact RGBA dimensions" {
     assert atlas[1] == 255
     assert atlas[2] == 255
     assert atlas[3] == 255
+}
+
+test "god mode prevents damage and xp curve starts 5x slower" {
+    provide { std.tasks.PoolTasks } {
+        let w = create_world(77)
+        start_new_run(mut w)
+        assert w.xp_next == 250.0
+        w.p_hp = 50.0
+        w.p_invuln = 0.0
+        let _ = spawn_enemy(mut w, KIND_BARON, w.px, w.py)
+
+        let toggle_inp = InputState {
+            move_x: 0.0, move_y: 0.0
+            aim_wx: w.px + 200.0, aim_wy: w.py
+            fire_held: false, dash_pressed: false, surge_pressed: false
+            toggle_auto_aim: false, toggle_god_mode: true
+            pick_choice: -1
+        }
+        step_world(mut w, toggle_inp, 0.016)
+        assert w.god_mode
+        assert w.p_hp == w.p_max_hp
+        assert w.phase == PHASE_PLAYING
+    }
 }

@@ -214,6 +214,7 @@ pub struct InputState {
     pub dash_pressed: bool
     pub surge_pressed: bool
     pub toggle_auto_aim: bool
+    pub toggle_god_mode: bool
     pub pick_choice: i32
 }
 
@@ -279,6 +280,7 @@ pub struct World {
     pub peak_swarm: u64
     pub magnet_range: f32
     pub auto_aim: bool
+    pub god_mode: bool
 
     // Parallel HSM + Diplomacy Telemetry (credited to Galdre)
     pub worker_threads: u32

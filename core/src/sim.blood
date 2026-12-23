@@ -105,13 +105,14 @@ pub fn create_world(seed: u32) -> World {
         p_dash_vy: 0.0
 
         xp: 0.0
-        xp_next: 50.0
+        xp_next: 250.0
         level: 1
         kills: 0
         bowling_kills: 0
         peak_swarm: 0
         magnet_range: 175.0
         auto_aim: false
+        god_mode: false
 
         worker_threads: 1
         active_sectors: 0
@@ -230,7 +231,7 @@ pub fn start_new_run(mut w: World) {
     w.p_dash_timer = 0.0
 
     w.xp = 0.0
-    w.xp_next = 50.0
+    w.xp_next = 250.0
     w.level = 1
     w.kills = 0
     w.bowling_kills = 0
@@ -460,7 +461,7 @@ priv fn step_wave_director(mut w: World, dt: f32, surge: bool) {
         spawn_ring_around_player(mut w, 80, KIND_BARON, 640.0, 2600.0)
         w.banner_text = "10X HORDE SURGE! +15,000 DEMONS!"
         w.banner_timer = 2.4
-        if w.shake < 14.0 { w.shake = 14.0 }
+        if w.shake < 3.5 { w.shake = 3.5 }
     }
 
     let target_wave = (w.time / 15.0).to_u32() + 1
@@ -920,12 +921,12 @@ priv fn step_enemies_diplomacy(mut w: World, dt: f32) needs { std.tasks.Tasks } 
         }
     }
 
-    if player_hit_dmg > 0.0 && w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
+    if player_hit_dmg > 0.0 && !w.god_mode && w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
         w.p_hp -= player_hit_dmg
         w.p_invuln = 0.42
         w.p_hurt_flash = 0.35
         w.hit_flash = 0.32
-        if w.shake < 11.0 { w.shake = 11.0 }
+        if w.shake < 2.75 { w.shake = 2.75 }
         w.sfx.hurt = true
         if w.p_hp <= 0.0 {
             w.p_hp = 0.0
@@ -953,12 +954,12 @@ priv fn step_enemy_shots(mut w: World, dt: f32) {
             let dy = s.y - w.py
             if dx * dx + dy * dy < 17.0 * 17.0 {
                 dead = true
-                if w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
+                if !w.god_mode && w.p_invuln <= 0.0 && w.p_dash_timer <= 0.0 {
                     w.p_hp -= s.damage
                     w.p_invuln = 0.35
                     w.p_hurt_flash = 0.32
                     w.hit_flash = 0.28
-                    if w.shake < 9.0 { w.shake = 9.0 }
+                    if w.shake < 2.25 { w.shake = 2.25 }
                     w.sfx.hurt = true
                     if w.p_hp <= 0.0 {
                         w.p_hp = 0.0
@@ -1036,7 +1037,7 @@ priv fn step_gems_and_pickups(mut w: World, dt: f32) {
     if w.xp >= w.xp_next && w.phase == PHASE_PLAYING {
         w.xp -= w.xp_next
         w.level += 1
-        w.xp_next = w.xp_next * 1.32 + 45.0
+        w.xp_next = w.xp_next * 1.38 + 225.0
         roll_upgrade_draft(mut w)
         w.phase = PHASE_LEVELUP
         w.sfx.level_up = true
@@ -1099,6 +1100,16 @@ pub fn step_world(mut w: World, inp: InputState, dt: f32) needs { std.tasks.Task
 
     if inp.toggle_auto_aim {
         w.auto_aim = !w.auto_aim
+    }
+    if inp.toggle_god_mode {
+        w.god_mode = !w.god_mode
+        if w.god_mode {
+            w.p_hp = w.p_max_hp
+            w.banner_text = "GOD MODE: ON (IDDQD)"
+        } else {
+            w.banner_text = "GOD MODE: OFF"
+        }
+        w.banner_timer = 1.8
     }
 
     if w.phase == PHASE_LEVELUP {

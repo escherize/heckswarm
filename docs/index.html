@@ -467,6 +467,7 @@
           if (pressed.has("Space") || pressed.has("ShiftLeft")) flags |= 2;
           if (pressed.has("KeyH")) { flags |= 4; bannerMsg = "10X HORDE SURGE! +15,000 DEMONS!"; }
           if (pressed.has("Tab")) flags |= 8;
+          if (pressed.has("KeyG")) { flags |= 16; bannerMsg = "GOD MODE TOGGLED [G]"; }
 
           if (phase === 2) {
             if (pressed.has("Digit1")) pick = 0;
@@ -476,15 +477,16 @@
           }
 
           const sfxMask = e.hs_step(handle, mx, my, aimWx, aimWy, flags, pick, dt);
-          if (sfxMask & 2) playSfx(1, 0.45, 0.85, 1.15);
-          else if (sfxMask & 1) playSfx(0, 0.28, 0.92, 1.12);
-          if (sfxMask & 8) playSfx(3, 0.45, 0.92, 1.08);
-          if (sfxMask & 16) playSfx(4, 0.50, 0.98, 1.04);
-          if (sfxMask & 4) playSfx(2, 0.16, 0.78, 1.32);
-          if (sfxMask & 32) playSfx(5, 0.14, 0.95, 1.25);
-          if (sfxMask & 64) playSfx(6, 0.60, 1.0, 1.0);
-          if (sfxMask & 128) playSfx(7, 0.55, 0.90, 1.08);
-          if (sfxMask & 256) playSfx(8, 0.38, 1.0, 1.08);
+          // Master audio reduced 75% per playtest feedback
+          if (sfxMask & 2) playSfx(1, 0.11, 0.85, 1.15);
+          else if (sfxMask & 1) playSfx(0, 0.07, 0.92, 1.12);
+          if (sfxMask & 8) playSfx(3, 0.11, 0.92, 1.08);
+          if (sfxMask & 16) playSfx(4, 0.125, 0.98, 1.04);
+          if (sfxMask & 4) playSfx(2, 0.04, 0.78, 1.32);
+          if (sfxMask & 32) playSfx(5, 0.035, 0.95, 1.25);
+          if (sfxMask & 64) playSfx(6, 0.15, 1.0, 1.0);
+          if (sfxMask & 128) playSfx(7, 0.14, 0.90, 1.08);
+          if (sfxMask & 256) playSfx(8, 0.095, 1.0, 1.08);
         }
       }
       pressed.clear();
@@ -501,7 +503,7 @@
         pHud,   64
       );
 
-      const hud = new Float32Array(e.memory.buffer, pHud, 38);
+      const hud = new Float32Array(e.memory.buffer, pHud, 39);
       const floorN = hud[0] | 0;
       const worldN = hud[1] | 0;
       const glowN  = hud[2] | 0;
@@ -538,6 +540,7 @@
       const activeSec = hud[35] | 0;
       const conflicts = hud[36] | 0;
       const totalSec  = hud[37] | 0;
+      const godMode   = hud[38] > 0.5;
 
       if (wave > lastWave) {
         lastWave = wave;
@@ -603,8 +606,9 @@
       drawShadowText(`WAVE ${wave}   |   ${tStr}`, sw * 0.5, 14, 19, "#ffcc40", "center");
 
       const aimTxt = autoAim ? "AIM: AUTO [TAB]" : "AIM: MOUSE [TAB]";
-      drawShadowText(`FPS: ${Math.round(fpsSmooth)}  |  SECTORS: ${activeSec}/${totalSec}  |  CONFLICTS: ${conflicts}  |  BLOOD WASM`, 14, 10, 14, "#ddd0c8");
-      drawShadowText(`${aimTxt}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K Surge`, 14, 30, 13, "#b59b94");
+      const godTxt = godMode ? "  |  GOD MODE [G]" : "";
+      drawShadowText(`FPS: ${Math.round(fpsSmooth)}  |  SECTORS: ${activeSec}/${totalSec}  |  CONFLICTS: ${conflicts}${godTxt}`, 14, 10, 14, godMode ? "#ffcc40" : "#ddd0c8");
+      drawShadowText(`${aimTxt}  |  [WASD] Move  [SPACE] Dash  [SCROLL/Z] Zoom  [H] +15K  [G] God Mode`, 14, 30, 13, "#b59b94");
 
       if (bannerT > 0 && phase === 1) {
         ctx.globalAlpha = Math.min(1, bannerT * 1.4);
@@ -647,15 +651,15 @@
         ctx.drawImage(faceCanvases[faceMode], cx - 34, y0 + 13, 68, 68);
       }
 
-      // Health panel
+      // Health panel (gold in God Mode)
       const hpPct = Math.round((hp / maxHp) * 100);
-      const hpCol = hpPct <= 30 ? "#d72018" : hpPct <= 60 ? "#ff8418" : "#f03024";
+      const hpCol = godMode ? "#ffcc40" : (hpPct <= 30 ? "#d72018" : hpPct <= 60 ? "#ff8418" : "#f03024");
       ctx.fillStyle = "#161418";
       ctx.fillRect(16, y0 + 10, 204, 74);
-      ctx.strokeStyle = "#403c44"; ctx.lineWidth = 2;
+      ctx.strokeStyle = godMode ? "#ffcc40" : "#403c44"; ctx.lineWidth = 2;
       ctx.strokeRect(16, y0 + 10, 204, 74);
-      drawShadowText(`${hpPct}%`, 28, y0 + 14, 34, hpCol);
-      drawShadowText("HEALTH", 28, y0 + 56, 14, "#8a8290");
+      drawShadowText(godMode ? "GOD" : `${hpPct}%`, 28, y0 + 14, 34, hpCol);
+      drawShadowText(godMode ? "IDDQD [G]" : "HEALTH", 28, y0 + 56, 14, godMode ? "#ffcc40" : "#8a8290");
       ctx.fillStyle = "#340c0e";
       ctx.fillRect(126, y0 + 28, 82, 14);
       ctx.fillStyle = hpCol;
@@ -710,7 +714,7 @@
         drawShadowText("160,000 DEMONS // HSM + DIPLOMACY ENGINE (IDEA: GALDRE)", mx, my - 94, 15, "#ffcc40", "center");
         drawShadowText("WASD / Arrows: Move   |   Mouse: Aim   |   Scroll / Z: Tactical Zoom", mx, my - 38, 15, "#fff", "center");
         drawShadowText("SPACE / SHIFT: Shockwave Dash   |   TAB: Toggle Auto-Cluster Aim", mx, my - 10, 15, "#fff", "center");
-        drawShadowText("H: Unleash +15,000 Demon Surge (up to 160,000!)   |   M: Mute SFX", mx, my + 18, 15, "#ff8418", "center");
+        drawShadowText("H: Unleash +15,000 Demon Surge (up to 160K!)   |   G: God Mode   |   M: Mute", mx, my + 18, 15, "#ff8418", "center");
         drawShadowText("Causal blast-radius sectors + Diplomacy simultaneous-intent bowling!", mx, my + 52, 15, "#40ff70", "center");
         ctx.fillStyle = "#d72018";
         ctx.fillRect(mx - 180, my + 98, 360, 48);

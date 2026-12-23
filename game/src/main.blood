@@ -1,31 +1,32 @@
 namespace heckswarm
 
 priv fn dispatch_sfx(bank: SfxBank, ev: SfxEvents, mut rng: Rng) needs { raylib.Backend } {
+    // Master volume scaled down 75% per playtest feedback
     if ev.explosion {
-        play_sfx(bank, bank.explosion, 0.55, rng_range(mut rng, 0.85, 1.15))
+        play_sfx(bank, bank.explosion, 0.14, rng_range(mut rng, 0.85, 1.15))
     } else if ev.rocket {
-        play_sfx(bank, bank.rocket, 0.36, rng_range(mut rng, 0.92, 1.12))
+        play_sfx(bank, bank.rocket, 0.09, rng_range(mut rng, 0.92, 1.12))
     }
     if ev.shotgun {
-        play_sfx(bank, bank.shotgun, 0.58, rng_range(mut rng, 0.92, 1.08))
+        play_sfx(bank, bank.shotgun, 0.14, rng_range(mut rng, 0.92, 1.08))
     }
     if ev.bfg {
-        play_sfx(bank, bank.bfg, 0.62, 1.0)
+        play_sfx(bank, bank.bfg, 0.15, 1.0)
     }
     if ev.gib {
-        play_sfx(bank, bank.gib, 0.22, rng_range(mut rng, 0.78, 1.32))
+        play_sfx(bank, bank.gib, 0.055, rng_range(mut rng, 0.78, 1.32))
     }
     if ev.xp {
-        play_sfx(bank, bank.xp, 0.20, rng_range(mut rng, 0.95, 1.25))
+        play_sfx(bank, bank.xp, 0.05, rng_range(mut rng, 0.95, 1.25))
     }
     if ev.level_up {
-        play_sfx(bank, bank.level_up, 0.72, 1.0)
+        play_sfx(bank, bank.level_up, 0.18, 1.0)
     }
     if ev.hurt {
-        play_sfx(bank, bank.hurt, 0.68, rng_range(mut rng, 0.90, 1.08))
+        play_sfx(bank, bank.hurt, 0.17, rng_range(mut rng, 0.90, 1.08))
     }
     if ev.dash {
-        play_sfx(bank, bank.dash, 0.45, 1.05)
+        play_sfx(bank, bank.dash, 0.11, 1.05)
     }
 }
 
@@ -139,6 +140,7 @@ pub fn main() {
                         dash_pressed: raylib.is_key_pressed(raylib.KEY_SPACE) || raylib.is_key_pressed(raylib.KEY_LEFT_SHIFT)
                         surge_pressed: raylib.is_key_pressed(raylib.KEY_H)
                         toggle_auto_aim: raylib.is_key_pressed(raylib.KEY_TAB)
+                        toggle_god_mode: raylib.is_key_pressed(raylib.KEY_G)
                         pick_choice: pick
                     }
 

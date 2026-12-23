@@ -94,6 +94,7 @@ pub fn hs_step(
         dash_pressed: (flags & 2) != 0
         surge_pressed: (flags & 4) != 0
         toggle_auto_aim: (flags & 8) != 0
+        toggle_god_mode: (flags & 16) != 0
         pick_choice
     }
     provide { std.tasks.Tasks.Deterministic } {
@@ -351,8 +352,8 @@ pub fn hs_fill_frame(
         }
     }
 
-    // 12. HUD state array (38 floats)
-    if hud_out.len() >= 38 {
+    // 12. HUD state array (39 floats)
+    if hud_out.len() >= 39 {
         let face_mode: f32 = if w.phase == heckswarm.PHASE_DEAD { 3.0 }
             else if w.p_hurt_flash > 0.0 { 2.0 }
             else if w.p_grin_timer > 0.0 { 1.0 }
@@ -397,6 +398,7 @@ pub fn hs_fill_frame(
         hud_out[35] = w.active_sectors.to_f32()
         hud_out[36] = w.diplomacy_conflicts.to_f32()
         hud_out[37] = heckswarm.SECTOR_COUNT.to_f32()
+        hud_out[38] = if w.god_mode { 1.0 } else { 0.0 }
     }
     let _ = std.hot.try_box_put<heckswarm.World>(handle, move w)
     1
