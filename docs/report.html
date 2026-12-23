@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>HECKSWARM — Algorithms &amp; Project Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #f7f4ee;
+    --surface: #efeae0;
+    --surface-raised: #fbf9f5;
+    --ink: #1a1614;
+    --ink-soft: #524840;
+    --ink-muted: #786c62;
+    --rule: #ddd5c7;
+    --rule-strong: #c5baaa;
+    --crimson: #b5231b;
+    --crimson-soft: rgba(181, 35, 27, 0.10);
+    --emerald: #1e6b43;
+    --emerald-soft: rgba(30, 107, 67, 0.11);
+    --amber: #9c5b10;
+    --amber-soft: rgba(156, 91, 16, 0.11);
+    --code-bg: #201c1a;
+    --code-ink: #efe9e1;
+    --serif: "Fraunces", Georgia, serif;
+    --sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  ::selection {
+    background: rgba(181, 35, 27, 0.18);
+    color: var(--ink);
+  }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--paper); }
+  ::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 5px; border: 2px solid var(--paper); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
+
+  body { margin: 0; }
+
+  a {
+    color: var(--crimson);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  a:hover { color: #8c1711; }
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--crimson);
+    outline-offset: 2px;
+  }
+
+  /* Layout */
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 44px 28px 96px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 216px;
+    gap: 56px;
+    align-items: start;
+  }
+
+  main { min-width: 0; max-width: 72ch; }
+
+  /* Sticky margin TOC */
+  aside.toc {
+    position: sticky;
+    top: 32px;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    border-left: 1px solid var(--rule);
+    padding-left: 16px;
+  }
+  .toc-title {
+    font-weight: 600;
+    color: var(--ink);
+    margin: 0 0 10px;
+    font-size: 0.82rem;
+  }
+  .toc ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .toc a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    display: block;
+    transition: color 140ms ease;
+  }
+  .toc a:hover, .toc a.active { color: var(--crimson); }
+  .toc-links {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .toc-links a {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--ink-soft);
+  }
+
+  /* Header */
+  header.doc-head {
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--rule-strong);
+    margin-bottom: 36px;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(2.15rem, 4.2vw, 3.1rem);
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    margin: 0 0 18px;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+  .meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    margin-bottom: 22px;
+    font-variant-numeric: tabular-nums;
+  }
+  .meta-line span { white-space: nowrap; }
+
+  blockquote.question {
+    margin: 0;
+    padding: 16px 20px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    font-size: 1.02rem;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+  blockquote.question strong {
+    color: var(--crimson);
+    font-weight: 600;
+  }
+
+  /* Headings & prose */
+  h2 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 1.65rem;
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+    margin: 56px 0 14px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+    text-wrap: balance;
+  }
+  h2:first-of-type { margin-top: 32px; border-top: none; padding-top: 0; }
+
+  h3 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: 1.18rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    margin: 32px 0 8px;
+    color: var(--ink);
+  }
+
+  p { margin: 0 0 16px; color: var(--ink); }
+  p.lead { font-size: 1.08rem; color: var(--ink-soft); }
+
+  ul, ol { margin: 0 0 18px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.84em;
+    background: var(--surface);
+    padding: 2px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
+  pre {
+    margin: 18px 0 22px;
+    padding: 16px 18px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.81rem;
+    line-height: 1.55;
+    tab-size: 4;
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  .kw { color: #f08a7a; }
+  .ty { color: #94d2bd; }
+  .cm { color: #9a9088; font-style: italic; }
+  .num { color: #e9c46a; }
+
+  /* Key-value summary strip (not hero-metric cards — clean editorial ledger) */
+  .ledger {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 24px 0 32px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ledger-cell {
+    background: var(--surface-raised);
+    padding: 14px 16px;
+  }
+  .ledger-val {
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 1.15rem;
+    color: var(--ink);
+    display: block;
+  }
+  .ledger-key {
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+    margin-top: 2px;
+    display: block;
+  }
+
+  /* Tables */
+  .table-wrap {
+    margin: 18px 0 26px;
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--surface-raised);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  th {
+    background: var(--surface);
+    font-weight: 600;
+    color: var(--ink);
+    font-size: 0.82rem;
+  }
+  td.num, th.num { text-align: right; font-family: var(--mono); font-size: 0.83rem; }
+  td.mono { font-family: var(--mono); font-size: 0.82rem; }
+
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .tag-ok { background: var(--emerald-soft); color: var(--emerald); }
+  .tag-hot { background: var(--crimson-soft); color: var(--crimson); }
+  .tag-warn { background: var(--amber-soft); color: var(--amber); }
+
+  /* Figures & Diagrams */
+  figure {
+    margin: 26px 0 30px;
+    padding: 18px;
+    background: var(--surface-raised);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+  }
+  figcaption {
+    margin-top: 12px;
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+    line-height: 1.48;
+  }
+
+  /* Interactive Simulator Canvas */
+  .sim-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .sim-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  button.ctrl {
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--rule-strong);
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+  button.ctrl:hover { background: var(--surface); border-color: var(--ink-soft); }
+  button.ctrl.active {
+    background: var(--crimson);
+    border-color: var(--crimson);
+    color: #fff;
+  }
+  .sim-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .sim-readout b { color: var(--ink); font-weight: 600; }
+  canvas#causal-sim {
+    width: 100%;
+    height: 360px;
+    display: block;
+    border-radius: 8px;
+    border: 1px solid var(--rule);
+    background: #171214;
+    cursor: crosshair;
+  }
+  .sim-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 10px;
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 5px;
+    vertical-align: -1px;
+  }
+
+  /* Timeline list */
+  .timeline {
+    list-style: none;
+    padding: 0;
+    margin: 20px 0 26px;
+    border-left: 1px solid var(--rule-strong);
+  }
+  .timeline li {
+    position: relative;
+    padding: 0 0 20px 22px;
+    margin: 0;
+  }
+  .timeline li:last-child { padding-bottom: 0; }
+  .timeline li::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 7px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--crimson);
+    border: 2px solid var(--paper);
+  }
+  .tl-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .tl-sha {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--crimson);
+  }
+  .tl-title { font-weight: 600; color: var(--ink); }
+  .tl-desc { font-size: 0.92rem; color: var(--ink-soft); margin: 0; }
+
+  /* Link bar */
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 20px 0 28px;
+  }
+  .action-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 15px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.9rem;
+    border: 1px solid var(--rule-strong);
+    background: var(--surface-raised);
+    color: var(--ink);
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+  .action-link:hover { border-color: var(--crimson); color: var(--crimson); }
+  .action-link.primary {
+    background: var(--crimson);
+    border-color: var(--crimson);
+    color: #fff;
+  }
+  .action-link.primary:hover { background: #961b14; color: #fff; }
+
+  .note-box {
+    padding: 14px 18px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    font-size: 0.92rem;
+    margin: 20px 0;
+  }
+
+  @media (max-width: 920px) {
+    .page {
+      grid-template-columns: 1fr;
+      padding: 28px 18px 64px;
+      gap: 28px;
+    }
+    aside.toc { display: none; }
+    .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    canvas#causal-sim { height: 300px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <main>
+    <header class="doc-head">
+      <h1>HECKSWARM: Algorithms &amp; Project Report</h1>
+      <div class="meta-line">
+        <span>repo: escherize/heckswarm</span>
+        <span>branch: main @ d21ec56</span>
+        <span>compiler: Blood 0.0.20</span>
+        <span>targets: macOS arm64 + wasm32</span>
+      </div>
+      <blockquote class="question">
+        <strong>Question this answers:</strong> At commit <code>d21ec56</code> on <code>main</code>, how does HECKSWARM simulate 160,000 simultaneous swarming demons with rocket knockback and domino bowling across multi-core Apple Silicon and WebAssembly without races or non-determinism, what is the full project status, and how did building it in Blood 0.0.20 actually go?
+      </blockquote>
+    </header>
+
+    <div class="action-row">
+      <a class="action-link primary" href="https://escherize.com/heckswarm/" target="_blank" rel="noopener">Play in Browser (Blood WASM + WebGL2)</a>
+      <a class="action-link" href="https://pubshare.escherize.workers.dev/heckswarm/" target="_blank" rel="noopener">Apple Silicon Native Binary (895 KB)</a>
+      <a class="action-link" href="https://github.com/escherize/heckswarm" target="_blank" rel="noopener">GitHub Repository</a>
+    </div>
+
+    <div class="ledger" aria-label="Verified build and runtime metrics">
+      <div class="ledger-cell">
+        <span class="ledger-val">160,000</span>
+        <span class="ledger-key">Simultaneous active demons</span>
+      </div>
+      <div class="ledger-cell">
+        <span class="ledger-val">11.60 ms</span>
+        <span class="ledger-key">160K WASM frame (20.3 MB)</span>
+      </div>
+      <div class="ledger-cell">
+        <span class="ledger-val">210 KB</span>
+        <span class="ledger-key">Freestanding .wasm (0 imports)</span>
+      </div>
+      <div class="ledger-cell">
+        <span class="ledger-val">6 / 6 pass</span>
+        <span class="ledger-key">Native tests + bit-identity proof</span>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <h2 id="overview">1. Problem Statement &amp; Scaling Inflection</h2>
+    <p class="lead">
+      A standard Vampire Survivors wave peaks around 100–300 active enemies. HECKSWARM started at 100&times; that count (16,000 demons) and then scaled 10&times; further to <strong>160,000 simultaneous enemies</strong>—the exact scale where naive single-threaded loops drop below 30 FPS and where thread safety becomes a real design problem.
+    </p>
+    <p>
+      The core difficulty is not drawing dots—it is <em>coupled enemy-to-enemy interaction</em>. Rockets detonate with radial knockback that launches demons backward into <code>STATE_LAUNCHED</code>, and those flying demons slam into stationary demons behind them ("domino bowling"), transferring velocity and crush damage across the horde. Mutating neighbor velocity and HP inside a parallel enemy loop is a textbook data race.
+    </p>
+    <p>
+      Following an architectural model credited to <strong>Galdre</strong>, HECKSWARM solves both scaling and thread-safety with three composable algorithms written in pure, zero-<code>std.Unsafe</code> Blood:
+    </p>
+    <ol>
+      <li><strong>2-Tier Spatial Partitioning with Conservative Causal Blast-Radius Sectors</strong> (Macro vs. Micro Hierarchical State Machines).</li>
+      <li><strong>Diplomacy-Style Simultaneous Intents</strong> executed lock-free across CPU cores via Blood's compile-time race-free <code>std.tasks.par_for_chunks_mut</code>.</li>
+      <li><strong>Deterministic Conflict Adjudication</strong> that resolves overlapping multi-body collisions in strict index order, producing bit-identical results across thread counts.</li>
+    </ol>
+
+    <!-- ================================================================ -->
+    <h2 id="soa">2. Data Layout: Flat SoA &amp; Tombstone Compaction</h2>
+    <p>
+      Every enemy slot lives in preallocated Structure-of-Arrays (<code>Vec</code>) buffers of length <code>MAX_ENEMIES = 160,000</code> in <code>core/src/sim_types.blood</code>. Zero heap allocations occur during any simulation tick or render pass.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Buffer Group</th>
+            <th>Arrays</th>
+            <th class="num">Bytes / Demon</th>
+            <th class="num">160K Footprint</th>
+            <th>Access Pattern</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Kinematics</td>
+            <td class="mono">ex, ey, evx, evy</td>
+            <td class="num">16 B</td>
+            <td class="num">2.56 MB</td>
+            <td>Hot read/write every tick + frustum cull</td>
+          </tr>
+          <tr>
+            <td>Combat &amp; HSM</td>
+            <td class="mono">ehp, emax_hp, etimer, eflash</td>
+            <td class="num">16 B</td>
+            <td class="num">2.56 MB</td>
+            <td>Micro HSM &amp; blast splash damage</td>
+          </tr>
+          <tr>
+            <td>Tags</td>
+            <td class="mono">ekind, estate, eflank</td>
+            <td class="num">3 B</td>
+            <td class="num">0.48 MB</td>
+            <td>Archetype &amp; pincer-swirl parity</td>
+          </tr>
+          <tr>
+            <td>Spatial Hash</td>
+            <td class="mono">grid_next[160K], grid_head[65536]</td>
+            <td class="num">4 B + 256 KB</td>
+            <td class="num">0.90 MB</td>
+            <td>Intrusive linked lists per 32&times;32 cell</td>
+          </tr>
+          <tr>
+            <td>Diplomacy Orders</td>
+            <td class="mono">intents[160K], bowl_hit_tick[160K]</td>
+            <td class="num">60 B</td>
+            <td class="num">9.60 MB</td>
+            <td>Disjoint mut chunks -&gt; linear commit</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <strong>Deferred Tombstone + O(1) Swap-Remove:</strong> When a rocket blast or domino crush kills a demon mid-frame, <code>kill_enemy_at</code> sets <code>w.ehp[idx] = -9999.0</code> instead of immediately shifting array slots. That keeps every index in <code>grid_head</code>, <code>grid_next</code>, and <code>intents[i].bowl_target</code> valid for the entire tick. Once adjudication finishes, <code>compact_dead_enemies</code> makes one linear pass swapping dead slots with <code>ecount - 1</code>, keeping all live enemies tightly contiguous in <code>[0..ecount)</code>.
+    </p>
+
+    <!-- ================================================================ -->
+    <h2 id="causal">3. Causal Blast-Radius Sectors &amp; Interactive Sandbox</h2>
+    <p>
+      The <code>8192&times;8192</code> Hell Foundry arena is divided into two spatial tiers:
+    </p>
+    <ul>
+      <li><strong>Tier 1 — Coarse Causal Sectors:</strong> <code>16&times;16 = 256</code> sectors, each <code>512&times;512</code> world units (<code>SECTOR_FLOW = 0</code> vs. <code>SECTOR_ACTIVE = 1</code>).</li>
+      <li><strong>Tier 2 — Fine Spatial Hash Grid:</strong> <code>256&times;256 = 65,536</code> cells, each <code>32&times;32</code> world units, built as flat intrusive singly-linked lists (<code>grid_head[cell]</code> &rarr; <code>grid_next[i]</code>) with zero dynamic nodes.</li>
+    </ul>
+    <p>
+      At the start of every tick, <code>classify_causal_sectors</code> applies a <strong>conservative heuristic</strong>: any sector within <code>1,150 px</code> of the player, overlapping any flying rocket's <code>blast_rad + 128 px</code>, or containing any demon still in <code>STATE_LAUNCHED</code> from the prior tick is marked <code>SECTOR_ACTIVE</code>. Only demons inside active sectors are inserted into the fine spatial hash and run full Micro HSM neighbor checks; all distant sectors run O(1) Macro HSM flow-field steering. Because the heuristic is conservative, escalating an extra boundary sector only trades a tiny amount of compute—it can never miss a blast or bowling collision.
+    </p>
+
+    <figure>
+      <div class="sim-bar">
+        <div class="sim-controls">
+          <button class="ctrl active" id="btn-causal" type="button">Galdre 2-Tier Causal</button>
+          <button class="ctrl" id="btn-naive" type="button">Full-Grid (All 256 Sectors)</button>
+          <button class="ctrl" id="btn-rocket" type="button">Fire Rocket Salvo</button>
+          <button class="ctrl" id="btn-orbit" type="button">Auto-Move: ON</button>
+        </div>
+        <div class="sim-readout">
+          <span>Active Sectors: <b id="ro-sec">0/256</b></span>
+          <span>Grid Queries/tick: <b id="ro-q">0</b></span>
+          <span>Diplomacy Conflicts: <b id="ro-conf">0</b></span>
+        </div>
+      </div>
+      <canvas id="causal-sim" width="760" height="360" aria-label="Interactive 16 by 16 causal sector and rocket knockback domino simulator"></canvas>
+      <div class="sim-legend">
+        <span><i class="swatch" style="background:#b5231b"></i>SECTOR_ACTIVE (Micro HSM + Fine Grid)</span>
+        <span><i class="swatch" style="background:#26232a;border:1px solid #4d454c"></i>SECTOR_FLOW (O(1) Macro Flow)</span>
+        <span><i class="swatch" style="background:#ff942e"></i>STATE_LAUNCHED (Domino Bowling)</span>
+        <span><i class="swatch" style="background:#4be884"></i>Resolved Multi-Body Conflict</span>
+      </div>
+      <figcaption>
+        <strong>Interactive Model (click anywhere on the arena to fire a rocket):</strong> Watch conservative blast-radius escalation light up sectors ahead of flying rockets and keep sectors active while launched domino waves ripple outward. Toggle between <em>Galdre 2-Tier Causal</em> and <em>Full-Grid</em> to compare fine spatial-hash queries per tick.
+      </figcaption>
+    </figure>
+
+    <!-- ================================================================ -->
+    <h2 id="diplomacy">4. Galdre's Diplomacy Parallelism &amp; Conflict Adjudication</h2>
+    <p>
+      Like the board game <em>Diplomacy</em>, every demon in HECKSWARM writes down its exact turn order simultaneously without mutating any other entity. Only after every worker finishes do we adjudicate overlapping boundary orders deterministically.
+    </p>
+
+    <figure>
+      <svg viewBox="0 0 740 218" width="100%" role="img" aria-label="Three-stage Diplomacy parallel tick pipeline diagram" style="display:block">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#524840" />
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#b5231b" />
+          </marker>
+        </defs>
+
+        <!-- Stage 1 -->
+        <rect x="8" y="20" width="182" height="176" rx="10" fill="#efeae0" stroke="#c5baaa" stroke-width="1.2" />
+        <text x="22" y="44" font-family="Fraunces, serif" font-size="13.5" font-weight="700" fill="#1a1614">Stage 1: Causal Prep</text>
+        <text x="22" y="64" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#524840">classify_causal_sectors</text>
+        <text x="22" y="80" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#524840">rebuild_spatial_grid</text>
+        <line x1="22" y1="96" x2="176" y2="96" stroke="#ddd5c7" />
+        <text x="22" y="116" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">Mark sectors near player,</text>
+        <text x="22" y="132" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">rockets &amp; launched waves.</text>
+        <text x="22" y="152" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">Index active sectors into</text>
+        <text x="22" y="168" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">256x256 fine hash grid.</text>
+        <rect x="22" y="176" width="84" height="14" rx="4" fill="rgba(181,35,27,0.12)" />
+        <text x="28" y="186" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#b5231b">O(N) serial</text>
+
+        <!-- Arrow 1->2 -->
+        <line x1="190" y1="108" x2="218" y2="108" stroke="#524840" stroke-width="1.6" marker-end="url(#arr)" />
+
+        <!-- Stage 2 -->
+        <rect x="222" y="10" width="270" height="196" rx="10" fill="#fbf9f5" stroke="#b5231b" stroke-width="1.5" />
+        <text x="236" y="34" font-family="Fraunces, serif" font-size="13.5" font-weight="700" fill="#b5231b">Stage 2: Simultaneous Intents</text>
+        <text x="236" y="52" font-family="JetBrains Mono, monospace" font-size="10.2" fill="#524840">par_for_chunks_mut(intents, 1024)</text>
+
+        <!-- Worker lanes -->
+        <rect x="236" y="64" width="242" height="24" rx="5" fill="#efeae0" stroke="#ddd5c7" />
+        <text x="246" y="80" font-family="JetBrains Mono, monospace" font-size="10" fill="#1a1614">Core 0 -&gt; mut chunk[0..1024]</text>
+        <rect x="236" y="94" width="242" height="24" rx="5" fill="#efeae0" stroke="#ddd5c7" />
+        <text x="246" y="110" font-family="JetBrains Mono, monospace" font-size="10" fill="#1a1614">Core 1 -&gt; mut chunk[1024..2048]</text>
+        <rect x="236" y="124" width="242" height="24" rx="5" fill="#efeae0" stroke="#ddd5c7" />
+        <text x="246" y="140" font-family="JetBrains Mono, monospace" font-size="10" fill="#1a1614">Core K -&gt; work-stealing chunks</text>
+
+        <text x="236" y="168" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">Reads immutable SoA + grid views.</text>
+        <text x="236" y="184" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">Emits next state + bowling order.</text>
+        <rect x="236" y="190" width="146" height="12" rx="4" fill="rgba(30,107,67,0.12)" />
+        <text x="242" y="199" font-family="JetBrains Mono, monospace" font-size="9.2" fill="#1e6b43">ZERO locks · ZERO unsafe</text>
+
+        <!-- Arrow 2->3 -->
+        <line x1="492" y1="108" x2="520" y2="108" stroke="#b5231b" stroke-width="1.6" marker-end="url(#arr-red)" />
+
+        <!-- Stage 3 -->
+        <rect x="524" y="20" width="208" height="176" rx="10" fill="#efeae0" stroke="#1e6b43" stroke-width="1.4" />
+        <text x="538" y="44" font-family="Fraunces, serif" font-size="13.5" font-weight="700" fill="#1e6b43">Stage 3: Adjudicator</text>
+        <text x="538" y="64" font-family="JetBrains Mono, monospace" font-size="10.2" fill="#524840">for i in 0..ecount</text>
+        <line x1="538" y1="78" x2="718" y2="78" stroke="#ddd5c7" />
+        <text x="538" y="98" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">1. Commit (nx, ny, nvx, nvy)</text>
+        <text x="538" y="116" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">2. Resolve bowl_target hits:</text>
+        <text x="546" y="132" font-family="Source Sans 3, sans-serif" font-size="11" fill="#524840">sum &amp; clamp multi-impacts</text>
+        <text x="538" y="150" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">3. Apply wall slams &amp; shots</text>
+        <rect x="538" y="166" width="160" height="18" rx="4" fill="rgba(30,107,67,0.14)" />
+        <text x="544" y="178" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#1e6b43">Bit-identical across cores</text>
+      </svg>
+      <figcaption>
+        <strong>Three-stage Diplomacy frame pipeline:</strong> Blood's ownership checker guarantees that Stage 2 workers only hold immutable slices of the previous frame and disjoint mutable chunks of <code>intents</code>. Stage 3 commits and resolves collisions in strict ascending index order.
+      </figcaption>
+    </figure>
+
+    <p>
+      In <code>core/src/sim.blood</code>, Stage 2 compiles down to a single structured concurrency call:
+    </p>
+<pre><code><span class="kw">let</span> chunk_sz: <span class="ty">u64</span> = <span class="num">1024</span>
+std.tasks.<span class="ty">par_for_chunks_mut</span>&lt;<span class="ty">EnemyIntent</span>&gt;(
+    <span class="kw">mut</span> w.intents.slice_mut(<span class="num">0</span>, n),
+    chunk_sz,
+    { chunk_idx: <span class="ty">u64</span>, <span class="kw">mut</span> chunk: [<span class="ty">EnemyIntent</span>] =&gt;
+        <span class="kw">let</span> base = chunk_idx * chunk_sz
+        <span class="kw">for</span> local <span class="kw">in</span> <span class="num">0</span>..chunk.len() {
+            chunk[local] = eval_demon_hsm(
+                base + local, px, py, t, dt,
+                ex, ey, evx, evy, ehp, ekind, estate, etimer, eflash, eflank,
+                grid_head, grid_next, sector_mode, pillars
+            )
+        }
+    }
+)</code></pre>
+    <p>
+      Notice how Blood's effect system cleanly decouples execution policy from simulation logic: <code>step_world</code> declares <code>needs { std.tasks.Tasks }</code>. The native macOS binary supplies <code>provide { std.tasks.PoolTasks }</code> to fan chunks across all Apple Silicon cores with atomic work-stealing, while the WebAssembly cdylib supplies <code>provide { std.tasks.Tasks.Deterministic }</code> to run inline on the single WASM thread with zero host imports.
+    </p>
+    <p>
+      When two or more launched demons simultaneously declare bowling orders targeting the same demon <code>tgt</code> in one tick, <code>w.bowl_hit_tick[tgt] == tick</code> detects the multi-body conflict, increments <code>w.diplomacy_conflicts</code>, sums the incoming velocity vector (weighted <code>0.65</code> and clamped to <code>&plusmn;1400 px/s</code>), and accumulates crush damage. Even Cacodemon reload jitter avoids shared mutable RNG state across threads by using a deterministic prime-mod hash <code>((i * 7919) % 120)</code>.
+    </p>
+
+    <!-- ================================================================ -->
+    <h2 id="hsm">5. Hierarchical State Machines &amp; Swarm Behaviors</h2>
+    <p>
+      Each demon executes a 2-level Hierarchical State Machine inside <code>eval_demon_hsm</code>:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Archetype</th>
+            <th class="num">Mass</th>
+            <th>Macro HSM (<code>SECTOR_FLOW</code>)</th>
+            <th>Micro HSM (<code>SECTOR_ACTIVE</code>)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Imp Swarmer</strong></td>
+            <td class="num">0.85</td>
+            <td>Swirled flow vector toward player</td>
+            <td>Bounded-5-neighbor boids (separation + velocity alignment) + dual-spiral pincer encirclement (<code>eflank = &plusmn;1</code>); +30% speed frenzy when sharing a cell with a Baron</td>
+          </tr>
+          <tr>
+            <td><strong>Pinky Charger</strong></td>
+            <td class="num">1.65</td>
+            <td>Steady pack advance</td>
+            <td><code>Chase</code> &rarr; <code>Telegraph</code> (0.40s brake + bright flash inside 340 px) &rarr; <code>Charge</code> (580 px/s high-momentum stampede lunge)</td>
+          </tr>
+          <tr>
+            <td><strong>Cacodemon</strong></td>
+            <td class="num">1.25</td>
+            <td>Drift inward toward player</td>
+            <td>Holds 240–330 px orbital ring, strafes tangentially, emits toxic plasma fireballs every 2.2–3.4s</td>
+          </tr>
+          <tr>
+            <td><strong>Lost Soul</strong></td>
+            <td class="num">0.72</td>
+            <td>Fast inward flock</td>
+            <td>High-speed (265 px/s) sinusoidal kamikaze weave synchronized by time + index phase</td>
+          </tr>
+          <tr>
+            <td><strong>Baron of Hell</strong></td>
+            <td class="num">4.20</td>
+            <td>Relentless march</td>
+            <td>Heavy knockback resistance (<code>1 / 4.2</code> impulse), radiates cell-local Imp Frenzy aura, bursts into 8 XP gems + Medkit on death</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <strong>Explosive Knockback &amp; Domino Bowling:</strong> Rocket detonations query only the spatial hash cells intersecting <code>[bx &minus; R, bx + R] &times; [by &minus; R, by + R]</code>, applying inverse-distance splash damage and impulse <code>F &times; (0.45 + 0.75 &times; falloff) / mass</code>, pushing survivors into <code>STATE_LAUNCHED</code>. While traveling faster than <code>220 px/s</code>, a launched demon emits a bowling order on the first non-launched neighbor within <code>24 px</code>, transferring momentum scaled by mass ratio <code>clamp(0.58 &times; m_src / m_dst, 0.25, 0.92)</code> and dealing <code>0.068 &times; speed</code> crush damage. Wall and volcanic pillar slams deal an additional 32 shatter damage.
+    </p>
+
+    <!-- ================================================================ -->
+    <h2 id="rendering">6. Zero-Copy Rendering, Procedural Art &amp; Synth Audio</h2>
+    <p>
+      HECKSWARM ships <strong>zero external image or audio files</strong>. Both targets share the exact same Blood procedural generators in <code>core/src/</code>:
+    </p>
+    <ul>
+      <li><strong>Procedural 256&times;256 DOOM Atlas (<code>atlas.blood</code>):</strong> Paints 27 point-filtered 16&times;16 pixel-art tiles into a flat <code>Vec&lt;u8&gt;</code> RGBA buffer at startup (Marine walk frames, all 5 demons, rockets, BFG orb, blood splatters, scorch craters, basalt bricks, magma grates, pillars, and 4 animated DOOM status-bar face portraits).</li>
+      <li><strong>Procedural 16-bit PCM Synth (<code>sfx_pcm.blood</code>):</strong> Synthesizes 9 mono 22,050 Hz waveforms in pure Blood (rocket launch thump+noise, sub-drop explosion, wet gib crunch, super shotgun blast, FM-modulated BFG zap, XP chime, distorted E-minor power-chord level-up stab, hurt crunch, dash whoosh), uploaded once to Raylib 6-voice polyphonic aliases natively or WebAudio <code>AudioBuffer</code>s in the browser.</li>
+      <li><strong>Batched GPU Submission:</strong> On macOS, Blood passes one contiguous <code>[SpriteCmd]</code> slice across FFI to <code>raylib/native/bridge.c</code>, which streams quads into <code>rlgl</code> in 1,024-quad chunks. In WebAssembly, Blood keeps its <code>World</code> alive across frames via Blood's freestanding, zero-unsafe handle table (<code>std.hot.box_new</code> / <code>try_box_take</code> / <code>try_box_put</code>) and writes flat 10-float instance structs directly into WASM linear memory—WebGL2 renders up to 65,536 visible sprites in a single <code>gl.drawArraysInstanced</code> call plus analytic SDF shockwave rings and oriented quad beams.</li>
+    </ul>
+
+    <!-- ================================================================ -->
+    <h2 id="report">7. Project Report</h2>
+    <p class="lead">
+      Full inventory, architecture boundaries, verified test &amp; benchmark results, and release history for <code>escherize/heckswarm</code> as of commit <code>d21ec56</code>.
+    </p>
+
+    <h3>Workspace Architecture &amp; Line Counts</h3>
+    <p>
+      The FFI isolation pattern was adapted from studying <a href="https://github.com/spinualexandru/raylib-blood" target="_blank" rel="noopener"><code>spinualexandru/raylib-blood</code></a> (a Linux X11/OpenGL Blood 0.0.19 port of raylib 6.5-dev): all foreign symbols live as private ops inside <code>pub extern service Backend</code> in <code>raylib/</code>, wrapped in safe Blood functions so consumer packages require zero <code>std.Unsafe</code>.
+    </p>
+
+    <figure>
+      <svg viewBox="0 0 740 164" width="100%" role="img" aria-label="Workspace dependency graph across core, raylib, game, web, and docs" style="display:block">
+        <defs>
+          <marker id="warr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#524840" />
+          </marker>
+        </defs>
+        <!-- core -->
+        <rect x="12" y="42" width="196" height="82" rx="10" fill="#fbf9f5" stroke="#1e6b43" stroke-width="1.6" />
+        <text x="26" y="66" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#1e6b43">core/ (heckswarm_core)</text>
+        <text x="26" y="85" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#1a1614">3,164 LOC pure Blood</text>
+        <text x="26" y="102" font-family="Source Sans 3, sans-serif" font-size="11" fill="#524840">Sim, HSM, Diplomacy, Atlas, PCM</text>
+        <text x="26" y="116" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#1e6b43">0 FFI · 0 Unsafe · 6 tests</text>
+
+        <!-- arrows from core -->
+        <line x1="208" y1="68" x2="262" y2="42" stroke="#524840" stroke-width="1.4" marker-end="url(#warr)" />
+        <line x1="208" y1="98" x2="262" y2="122" stroke="#524840" stroke-width="1.4" marker-end="url(#warr)" />
+
+        <!-- game -->
+        <rect x="266" y="10" width="206" height="64" rx="10" fill="#efeae0" stroke="#c5baaa" stroke-width="1.3" />
+        <text x="280" y="32" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#1a1614">game/ (heckswarm)</text>
+        <text x="280" y="49" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">804 LOC · PoolTasks + HUD</text>
+        <text x="280" y="64" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#b5231b">-&gt; macOS arm64 (895 KB)</text>
+
+        <!-- raylib -->
+        <rect x="514" y="10" width="214" height="64" rx="10" fill="#efeae0" stroke="#c5baaa" stroke-width="1.3" />
+        <text x="528" y="32" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#1a1614">raylib/ (FFI bridge)</text>
+        <text x="528" y="49" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">299 Blood + 401 C (rlgl)</text>
+        <text x="528" y="64" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#524840">Static libraylib.a 6.2</text>
+
+        <line x1="514" y1="42" x2="476" y2="42" stroke="#524840" stroke-width="1.4" marker-end="url(#warr)" />
+
+        <!-- web -->
+        <rect x="266" y="90" width="206" height="64" rx="10" fill="#efeae0" stroke="#c5baaa" stroke-width="1.3" />
+        <text x="280" y="112" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#1a1614">web/ (heckswarm_web)</text>
+        <text x="280" y="129" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">405 LOC · std.hot handles</text>
+        <text x="280" y="144" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#b5231b">-&gt; wasm32 cdylib (210 KB)</text>
+
+        <!-- docs -->
+        <rect x="514" y="90" width="214" height="64" rx="10" fill="#fbf9f5" stroke="#b5231b" stroke-width="1.3" />
+        <text x="528" y="112" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#b5231b">docs/ (GitHub Pages)</text>
+        <text x="528" y="129" font-family="Source Sans 3, sans-serif" font-size="11.5" fill="#524840">776 LOC WebGL2 + WebAudio</text>
+        <text x="528" y="144" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#524840">escherize.com/heckswarm/</text>
+
+        <line x1="472" y1="122" x2="510" y2="122" stroke="#524840" stroke-width="1.4" marker-end="url(#warr)" />
+      </svg>
+      <figcaption>
+        <strong>Total codebase: 5,849 lines</strong> (4,672 Blood &middot; 401 C &middot; 776 HTML/WebGL2/JS). One simulation core powers both the multi-core native macOS binary and the freestanding browser WebAssembly build.
+      </figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Package / File</th>
+            <th>Role</th>
+            <th class="num">Lines</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">core/src/sim.blood</td>
+            <td>HSM, Causal Sectors, Diplomacy Engine</td>
+            <td class="num">1,247</td>
+            <td><code>par_for_chunks_mut</code> + deterministic adjudicator</td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/sim_weapons.blood</td>
+            <td>Rockets, Clusters, SSG, Chainsaw, BFG</td>
+            <td class="num">722</td>
+            <td>Radial blast knockback, tendrils, decals, XP merge</td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/atlas.blood</td>
+            <td>Procedural DOOM 256&times;256 pixel-art atlas</td>
+            <td class="num">452</td>
+            <td>27 sprite tiles + 4 HUD Marine portraits</td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/sim_types.blood</td>
+            <td>SoA structs, EnemyIntent, constants</td>
+            <td class="num">365</td>
+            <td>160K cap, 8192&times;8192 arena, 256 sectors</td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/sfx_pcm.blood</td>
+            <td>Procedural 22 kHz 16-bit PCM SFX</td>
+            <td class="num">170</td>
+            <td>9 synth effects shared by Raylib &amp; WebAudio</td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/sim_tests.blood</td>
+            <td>Unit, determinism &amp; 160K stress tests</td>
+            <td class="num">161</td>
+            <td>6/6 passing under <code>--engine native</code></td>
+          </tr>
+          <tr>
+            <td class="mono">core/src/rng.blood</td>
+            <td>Wrapping xorshift32 PRNG &amp; math helpers</td>
+            <td class="num">47</td>
+            <td><code>@overflow(wrap)</code> deterministic RNG</td>
+          </tr>
+          <tr>
+            <td class="mono">raylib/ (4 Blood + bridge.c)</td>
+            <td>macOS Raylib 6.2 FFI + rlgl batcher</td>
+            <td class="num">700</td>
+            <td>Zero-dylib static link against <code>libraylib.a</code></td>
+          </tr>
+          <tr>
+            <td class="mono">game/ (main, render, sfx)</td>
+            <td>Native desktop loop + DOOM status bar</td>
+            <td class="num">804</td>
+            <td><code>provide { raylib.Backend, PoolTasks }</code></td>
+          </tr>
+          <tr>
+            <td class="mono">web/src/wasm_api.blood</td>
+            <td>WASM <code>@export("hs_*")</code> cdylib</td>
+            <td class="num">405</td>
+            <td><code>std.hot</code> state handles, zero host imports</td>
+          </tr>
+          <tr>
+            <td class="mono">docs/index.html</td>
+            <td>WebGL2 instanced renderer + WebAudio</td>
+            <td class="num">776</td>
+            <td>SDF rings, quad beams, Canvas2D DOOM HUD</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Verified Test Suite &amp; Benchmarks</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Check / Benchmark</th>
+            <th>Environment</th>
+            <th class="num">Measured Result</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>blood check</code> + <code>blood lint</code></td>
+            <td>Blood 0.0.20 (workspace)</td>
+            <td class="num">0 errors · 0 lint</td>
+            <td><span class="tag tag-ok">PASS</span></td>
+          </tr>
+          <tr>
+            <td>Spatial hash indexes 160,000 demons</td>
+            <td>Native Apple Silicon</td>
+            <td class="num">36 ms</td>
+            <td><span class="tag tag-ok">PASS</span></td>
+          </tr>
+          <tr>
+            <td>Galdre Diplomacy bit-identity (PoolTasks vs Deterministic)</td>
+            <td>Native Apple Silicon (10K horde, 8 ticks)</td>
+            <td class="num">0-bit diff</td>
+            <td><span class="tag tag-ok">PASS</span></td>
+          </tr>
+          <tr>
+            <td>160,000-demon multi-core stress (20 full ticks + all weapons)</td>
+            <td>Native Apple Silicon (<code>PoolTasks</code>)</td>
+            <td class="num">591 ms total</td>
+            <td><span class="tag tag-ok">PASS</span></td>
+          </tr>
+          <tr>
+            <td>God Mode (<code>[G]</code>) + 5&times; XP curve verification</td>
+            <td>Native Apple Silicon</td>
+            <td class="num">xp_next = 250</td>
+            <td><span class="tag tag-ok">PASS</span></td>
+          </tr>
+          <tr>
+            <td>WASM 160K simulation step + 0.30&times; satellite frame pack</td>
+            <td>Single-thread Node V8 (<code>heckswarm.wasm</code>)</td>
+            <td class="num">11.60 ms/frame</td>
+            <td><span class="tag tag-ok">86 FPS</span></td>
+          </tr>
+          <tr>
+            <td>WASM memory &amp; sector culling @ 160K demons</td>
+            <td>Single-thread Node V8</td>
+            <td class="num">36/256 sec · 20.3 MB</td>
+            <td><span class="tag tag-ok">44,507 vis</span></td>
+          </tr>
+          <tr>
+            <td>Standalone macOS binary linkage (<code>otool -L</code>)</td>
+            <td>macOS 15.6 arm64</td>
+            <td class="num">895 KB (381 KB gz)</td>
+            <td><span class="tag tag-ok">0 brew deps</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Delivery Timeline</h3>
+    <ul class="timeline">
+      <li>
+        <div class="tl-head">
+          <span class="tl-sha">Toolchain</span>
+          <span class="tl-title">Blood 0.0.20 upgrade &amp; skill installation</span>
+        </div>
+        <p class="tl-desc">Upgraded local toolchain from <code>0.0.19</code> to <code>0.0.20</code>, synced <code>anomalyco/blood</code>, installed global skill symlink, installed Homebrew <code>raylib 6.2</code> and LLVM <code>lld</code> (<code>wasm-ld</code>), and audited <code>spinualexandru/raylib-blood</code> for zero-unsafe FFI conventions.</p>
+      </li>
+      <li>
+        <div class="tl-head">
+          <span class="tl-sha">9949376</span>
+          <span class="tl-title">Initial HECKSWARM release (16,000 demons, macOS + WASM)</span>
+        </div>
+        <p class="tl-desc">Built the 4-package Blood workspace, static Apple Silicon Raylib executable (<code>pubshare</code>), freestanding 118 KB WebAssembly cdylib, WebGL2 instanced renderer, procedural DOOM atlas + 9 synth SFX, and deployed to GitHub Pages.</p>
+      </li>
+      <li>
+        <div class="tl-head">
+          <span class="tl-sha">f1a0b2c</span>
+          <span class="tl-title">10&times; scale to 160,000 demons — Galdre's HSM + Diplomacy engine</span>
+        </div>
+        <p class="tl-desc">Expanded arena to <code>8192&times;8192</code>, added 16&times;16 causal blast-radius sector scheduling, refactored enemy step into lock-free <code>par_for_chunks_mut</code> Diplomacy simultaneous intents + deterministic conflict adjudicator, added <code>Scroll</code>/<code>Z</code> tactical zoom, and proved multi-core bit-identity in tests.</p>
+      </li>
+      <li>
+        <div class="tl-head">
+          <span class="tl-sha">d21ec56</span>
+          <span class="tl-title">Playtest polish pass</span>
+        </div>
+        <p class="tl-desc">Reduced audio volume and camera screen shake by 75% across native and WebAudio/WebGL, added <code>[G]</code> God Mode (<code>IDDQD</code>) with gold HUD state, and slowed the XP level-up curve by 5&times; (<code>xp_next: 50 &rarr; 250</code>, <code>&times;1.38 + 225</code>).</p>
+      </li>
+    </ul>
+
+    <h3>Known Constraints &amp; Next Frontiers</h3>
+    <div class="note-box">
+      <strong>Honest limits at 160,000 demons:</strong>
+      <ul style="margin:8px 0 0">
+        <li><strong>Cache locality under worst-case crowding:</strong> If all 160,000 demons pack into the active causal bubble simultaneously (e.g., standing still for minutes in God Mode), fine spatial-hash lookups touch scattered indices in <code>ex/ey</code>. Periodically Z-order / cell-counting-sorting the SoA arrays every ~30 ticks would turn random gathers into sequential L1/L2 cache streams.</li>
+        <li><strong>WASM single-threading:</strong> GitHub Pages does not set COOP/COEP headers required for <code>SharedArrayBuffer</code> Web Workers, so the browser build runs <code>Tasks.Deterministic</code> on one thread. Causal sector culling keeps it at <code>11.6 ms/frame</code> even at 160K demons.</li>
+        <li><strong>Viewport sprite cap:</strong> Both renderers cap emitted world sprites at <code>65,536</code> per frame (striding by 2 only when zoomed below <code>0.35&times;</code> with &gt;64K demons) to keep GPU vertex upload under 1 ms while all 160,000 demons continue simulating at full rate.</li>
+        <li><strong>Blood pre-alpha status:</strong> Built on Blood <code>0.0.20</code> (pre-1.0, no backward compatibility guarantee). Static macOS binary links Apple system frameworks only; Linux/Windows builds would need platform-specific Raylib <code>Link</code> blocks in <code>raylib/package.blood</code>.</li>
+      </ul>
+    </div>
+    <!-- ================================================================ -->
+    <h2 id="blood-notes">8. Field Report: Building in Blood 0.0.20</h2>
+    <p class="lead">
+      Honest engineering notes from writing 4,672 lines of Blood across native macOS arm64 FFI, multi-core parallel simulation, and freestanding WebAssembly in a single session.
+    </p>
+
+    <h3>What Worked Remarkably Well</h3>
+    <ul>
+      <li><strong>Effect-polymorphic parallelism without <code>#ifdef</code>:</strong> Declaring <code>needs { std.tasks.Tasks }</code> on <code>step_world</code> let the exact same simulation run multi-threaded across Apple Silicon cores (<code>provide { std.tasks.PoolTasks }</code>) and single-threaded in WebAssembly (<code>provide { std.tasks.Tasks.Deterministic }</code>). <code>std.tasks.par_for_chunks_mut</code> gave every worker a compile-time-proven disjoint <code>mut [EnemyIntent]</code> slice with zero mutexes and zero <code>std.Unsafe</code>.</li>
+      <li><strong>Freestanding WASM + <code>std.hot</code> state handles:</strong> <code>blood build --emit cdylib --target wasm32-unknown-unknown</code> produced a <strong>210 KB</strong> module with <strong>zero host imports (<code>IMPORTS: []</code>)</strong>. Keeping <code>World</code> alive across frames via <code>std.hot.box_new</code> / <code>try_box_take</code> / <code>try_box_put</code> avoided raw pointers and manual C shims completely.</li>
+      <li><strong>Zero-friction math &amp; determinism:</strong> Pure-Blood IEEE-754 methods (<code>.sin()</code>, <code>.cos()</code>, <code>.atan2()</code>) and hardware-intrinsic <code>.sqrt()</code> worked identically across LLVM native, VM, and WASM—no <code>libm</code> linking headaches and zero cross-platform rounding drift.</li>
+      <li><strong>High-signal diagnostics &amp; lint:</strong> Both the 16K initial build and the 160K Diplomacy rewrite passed <code>blood check</code> on the first or second compile. <code>blood lint</code> immediately caught real API hygiene issues (<code>unmarked_copy</code> on <code>SfxBank</code>, <code>bool_param_flag</code> on <code>detonate_blast</code>) and reached <code>0 lint findings</code> with small, idiomatic refactors.</li>
+      <li><strong>Capability-checked FFI boundary:</strong> Declaring every C symbol in <code>raylib/package.blood</code> and gating it behind <code>Dep { allow_ffi: true }</code> kept all 3,164 lines of <code>core/</code> and all 804 lines of <code>game/</code> completely free of <code>std.Unsafe</code>.</li>
+    </ul>
+
+    <h3>Friction &amp; Gotchas Encountered</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Friction Point</th>
+            <th>What Happened</th>
+            <th>Resolution</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Range literal defaulting</strong></td>
+            <td>Bare loops like <code>for y in 0..16</code> default to <code>u64</code>, rejecting <code>i32</code> pixel/HUD math (<code>type_mismatch</code>).</td>
+            <td>Annotated typed ranges (<code>0i32..16i32</code>, <code>0i32..3i32</code>) in 5 loop headers.</td>
+          </tr>
+          <tr>
+            <td><strong>Closure escape ceiling</strong></td>
+            <td><code>std.hot.try_with_box_mut</code> rejected mutating outer locals and capturing <code>mut [f32]</code> output slices (<code>block_expand</code>).</td>
+            <td>Switched to <code>try_box_take</code> + <code>try_box_put</code> — zero closure capture, cleaner code.</td>
+          </tr>
+          <tr>
+            <td><strong>Manifest <code>include_dirs</code> guard</strong></td>
+            <td>Absolute Homebrew path in <code>include_dirs</code> was refused (paths must stay inside the package).</td>
+            <td>Moved system dirs to <code>c_flags: ["-I/opt/homebrew/include"]</code> and <code>ld_flags</code> (matching <code>pkg/quic</code>).</td>
+          </tr>
+          <tr>
+            <td><strong><code>--engine native</code> fiber guard</strong></td>
+            <td>A test providing only <code>Tasks.Deterministic</code> was refused natively because native fibers run inline without interleaving.</td>
+            <td>Used <code>PoolTasks</code> for gameplay tests while keeping our dedicated <code>PoolTasks</code>-vs-<code>Deterministic</code> bit-identity test.</td>
+          </tr>
+          <tr>
+            <td><strong>0.0.20 slice ergonomics</strong></td>
+            <td>Passing <code>Vec&lt;T&gt;</code> to generic/FFI slice parameters currently requires explicit <code>.view_of()</code> / <code>.slice_mut()</code>.</td>
+            <td>Consistent <code>.view_of()</code> calls (release notes indicate direct passing returns in <code>v0.0.21</code>).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      <strong>Bottom line:</strong> Even at pre-alpha <code>0.0.20</code>, Blood felt surprisingly cohesive for systems/game work. The biggest win wasn't just raw speed (86 FPS at 160K demons in single-threaded WASM)—it was that the type and effect system naturally pushed us toward Galdre's clean Diplomacy architecture instead of fighting us with lifetime annotations or forcing <code>unsafe</code> blocks to parallelize a SoA loop.
+    </p>
+  </main>
+
+  <aside class="toc" aria-label="Table of contents">
+    <p class="toc-title">Contents</p>
+    <ol>
+      <li><a href="#overview">1. Scaling Inflection</a></li>
+      <li><a href="#soa">2. Flat SoA &amp; Compaction</a></li>
+      <li><a href="#causal">3. Causal Sectors (Live)</a></li>
+      <li><a href="#diplomacy">4. Diplomacy Parallelism</a></li>
+      <li><a href="#hsm">5. HSM &amp; Swarm AI</a></li>
+      <li><a href="#rendering">6. Rendering &amp; Synth</a></li>
+      <li><a href="#report">7. Project Report</a></li>
+      <li><a href="#blood-notes">8. Using Blood 0.0.20</a></li>
+    </ol>
+    <div class="toc-links">
+      <a href="https://escherize.com/heckswarm/" target="_blank" rel="noopener">Play WASM &rarr;</a>
+      <a href="https://pubshare.escherize.workers.dev/heckswarm/" target="_blank" rel="noopener">macOS arm64 &rarr;</a>
+      <a href="https://github.com/escherize/heckswarm" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+    </div>
+  </aside>
+</div>
+
+<script>
+// Live interactive visual model of Galdre's 16x16 Causal Blast-Radius Sectors
+// + Diplomacy Simultaneous-Intent Domino Bowling
+(() => {
+  const canvas = document.getElementById("causal-sim");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const roSec = document.getElementById("ro-sec");
+  const roQ = document.getElementById("ro-q");
+  const roConf = document.getElementById("ro-conf");
+  const btnCausal = document.getElementById("btn-causal");
+  const btnNaive = document.getElementById("btn-naive");
+  const btnRocket = document.getElementById("btn-rocket");
+  const btnOrbit = document.getElementById("btn-orbit");
+
+  const SECTORS = 16;
+  const N = 1600;
+  let useCausal = true;
+  let autoMove = true;
+  let conflictsTotal = 0;
+
+  let px = 0.5, py = 0.5, angle = 0;
+  const dx = new Float32Array(N), dy = new Float32Array(N);
+  const vx = new Float32Array(N), vy = new Float32Array(N);
+  const launched = new Uint8Array(N);
+  const ltimer = new Float32Array(N);
+  const flank = new Int8Array(N);
+  const secActive = new Uint8Array(SECTORS * SECTORS);
+  const secLaunched = new Uint8Array(SECTORS * SECTORS);
+  const rockets = [];
+  const rings = [];
+  const conflictSparks = [];
+
+  function initDemons() {
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.08 + Math.random() * 0.44;
+      dx[i] = Math.min(0.98, Math.max(0.02, 0.5 + Math.cos(a) * r));
+      dy[i] = Math.min(0.98, Math.max(0.02, 0.5 + Math.sin(a) * r));
+      vx[i] = 0; vy[i] = 0;
+      launched[i] = 0; ltimer[i] = 0;
+      flank[i] = (i & 1) ? 1 : -1;
+    }
+  }
+  initDemons();
+
+  function markRect(cx, cy, rad) {
+    const sx0 = Math.max(0, Math.floor((cx - rad) * SECTORS));
+    const sx1 = Math.min(SECTORS - 1, Math.floor((cx + rad) * SECTORS));
+    const sy0 = Math.max(0, Math.floor((cy - rad) * SECTORS));
+    const sy1 = Math.min(SECTORS - 1, Math.floor((cy + rad) * SECTORS));
+    for (let sy = sy0; sy <= sy1; sy++) {
+      for (let sx = sx0; sx <= sx1; sx++) secActive[sy * SECTORS + sx] = 1;
+    }
+  }
+
+  function fireRocket(tx, ty) {
+    const ux = tx - px, uy = ty - py;
+    const len = Math.hypot(ux, uy) || 0.001;
+    rockets.push({
+      x: px, y: py,
+      vx: (ux / len) * 0.52, vy: (uy / len) * 0.52,
+      tx, ty, life: Math.min(1.4, len / 0.52)
+    });
+  }
+
+  function detonate(bx, by) {
+    const rad = 0.095;
+    rings.push({ x: bx, y: by, r: 0.005, maxR: rad * 1.25, life: 0.38 });
+    for (let i = 0; i < N; i++) {
+      const ox = dx[i] - bx, oy = dy[i] - by;
+      const d = Math.hypot(ox, oy);
+      if (d < rad && d > 0.0005) {
+        const f = (1 - d / rad * 0.5) * 0.65;
+        vx[i] = (ox / d) * f;
+        vy[i] = (oy / d) * f;
+        launched[i] = 1;
+        ltimer[i] = 0.55;
+      }
+    }
+  }
+
+  btnCausal.addEventListener("click", () => {
+    useCausal = true;
+    btnCausal.classList.add("active");
+    btnNaive.classList.remove("active");
+  });
+  btnNaive.addEventListener("click", () => {
+    useCausal = false;
+    btnNaive.classList.add("active");
+    btnCausal.classList.remove("active");
+  });
+  btnRocket.addEventListener("click", () => {
+    for (let k = 0; k < 3; k++) {
+      const a = Math.random() * Math.PI * 2;
+      fireRocket(px + Math.cos(a) * 0.28, py + Math.sin(a) * 0.28);
+    }
+  });
+  btnOrbit.addEventListener("click", () => {
+    autoMove = !autoMove;
+    btnOrbit.textContent = autoMove ? "Auto-Move: ON" : "Auto-Move: OFF";
+  });
+
+  canvas.addEventListener("click", (e) => {
+    const r = canvas.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width;
+    const ny = (e.clientY - r.top) / r.height;
+    fireRocket(nx, ny);
+  });
+  canvas.addEventListener("mousemove", (e) => {
+    if (!autoMove) {
+      const r = canvas.getBoundingClientRect();
+      px = Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width));
+      py = Math.min(0.95, Math.max(0.05, (e.clientY - r.top) / r.height));
+    }
+  });
+
+  let autoFireCd = 0.5;
+  let last = performance.now();
+
+  function tick(now) {
+    const dt = Math.min(0.04, (now - last) / 1000);
+    last = now;
+
+    if (autoMove) {
+      angle += dt * 0.55;
+      px = 0.5 + Math.cos(angle) * 0.20;
+      py = 0.5 + Math.sin(angle * 1.3) * 0.17;
+      autoFireCd -= dt;
+      if (autoFireCd <= 0) {
+        autoFireCd = 0.95;
+        const a = Math.random() * Math.PI * 2;
+        fireRocket(px + Math.cos(a) * 0.22, py + Math.sin(a) * 0.22);
+      }
+    }
+
+    // 1. Classify sectors
+    if (useCausal) {
+      for (let s = 0; s < SECTORS * SECTORS; s++) secActive[s] = secLaunched[s];
+      markRect(px, py, 0.14);
+      for (const rk of rockets) markRect(rk.x, rk.y, 0.11);
+    } else {
+      secActive.fill(1);
+    }
+
+    let activeSecCount = 0;
+    for (let s = 0; s < SECTORS * SECTORS; s++) if (secActive[s]) activeSecCount++;
+
+    // 2. Step rockets
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const rk = rockets[i];
+      rk.x += rk.vx * dt;
+      rk.y += rk.vy * dt;
+      rk.life -= dt;
+      if (rk.life <= 0 || rk.x < 0.02 || rk.x > 0.98 || rk.y < 0.02 || rk.y > 0.98) {
+        detonate(rk.x, rk.y);
+        rockets.splice(i, 1);
+      }
+    }
+
+    // 3. Step demons + count simulated fine-grid queries & domino bowling conflicts
+    secLaunched.fill(0);
+    let queries = 0;
+    const hitCount = new Uint8Array(N);
+
+    for (let i = 0; i < N; i++) {
+      const sx = Math.min(SECTORS - 1, Math.max(0, Math.floor(dx[i] * SECTORS)));
+      const sy = Math.min(SECTORS - 1, Math.max(0, Math.floor(dy[i] * SECTORS)));
+      const isAct = secActive[sy * SECTORS + sx] === 1;
+
+      const toX = px - dx[i], toY = py - dy[i];
+      const dist = Math.hypot(toX, toY) || 0.001;
+      const dirX = toX / dist, dirY = toY / dist;
+
+      if (launched[i]) {
+        queries += 5;
+        vx[i] *= (1 - 3.0 * dt);
+        vy[i] *= (1 - 3.0 * dt);
+        ltimer[i] -= dt;
+        // Domino collision check against a handful of neighbors (illustrative of fine grid)
+        for (let step = 1; step <= 6; step++) {
+          const j = (i + step * 13) % N;
+          if (!launched[j]) {
+            const ox = dx[i] - dx[j], oy = dy[i] - dy[j];
+            if (ox * ox + oy * oy < 0.00028) {
+              vx[j] = vx[i] * 0.65;
+              vy[j] = vy[i] * 0.65;
+              launched[j] = 1;
+              ltimer[j] = 0.35;
+              hitCount[j]++;
+              if (hitCount[j] >= 2) {
+                conflictsTotal++;
+                conflictSparks.push({ x: dx[j], y: dy[j], life: 0.45 });
+              }
+              break;
+            }
+          }
+        }
+        if (ltimer[i] <= 0 || Math.hypot(vx[i], vy[i]) < 0.07) launched[i] = 0;
+      } else {
+        const swirl = isAct ? 0.42 * flank[i] : 0.18 * flank[i];
+        const spd = isAct ? 0.095 : 0.075;
+        vx[i] += ((dirX - dirY * swirl) * spd - vx[i]) * (4.5 * dt);
+        vy[i] += ((dirY + dirX * swirl) * spd - vy[i]) * (4.5 * dt);
+        if (isAct) queries += 5;
+      }
+
+      dx[i] += vx[i] * dt;
+      dy[i] += vy[i] * dt;
+      if (dx[i] < 0.02 || dx[i] > 0.98) { dx[i] = Math.min(0.98, Math.max(0.02, dx[i])); vx[i] *= -0.5; }
+      if (dy[i] < 0.02 || dy[i] > 0.98) { dy[i] = Math.min(0.98, Math.max(0.02, dy[i])); vy[i] *= -0.5; }
+
+      if (launched[i]) {
+        const nsx = Math.min(SECTORS - 1, Math.max(0, Math.floor(dx[i] * SECTORS)));
+        const nsy = Math.min(SECTORS - 1, Math.max(0, Math.floor(dy[i] * SECTORS)));
+        secLaunched[nsy * SECTORS + nsx] = 1;
+      }
+    }
+
+    // Scale readout to 160K equivalent (100x visual particles)
+    roSec.textContent = `${activeSecCount}/256`;
+    roQ.textContent = (queries * 100).toLocaleString();
+    roConf.textContent = conflictsTotal.toLocaleString();
+
+    // Render canvas
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = "#171214";
+    ctx.fillRect(0, 0, w, h);
+
+    const cw = w / SECTORS, ch = h / SECTORS;
+    for (let sy = 0; sy < SECTORS; sy++) {
+      for (let sx = 0; sx < SECTORS; sx++) {
+        const act = secActive[sy * SECTORS + sx] === 1;
+        ctx.fillStyle = act ? "rgba(181, 35, 27, 0.24)" : "rgba(38, 35, 42, 0.45)";
+        ctx.fillRect(sx * cw + 1, sy * ch + 1, cw - 2, ch - 2);
+        ctx.strokeStyle = act ? "rgba(215, 64, 52, 0.45)" : "rgba(80, 72, 78, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx * cw + 0.5, sy * ch + 0.5, cw - 1, ch - 1);
+      }
+    }
+
+    // Demons
+    for (let i = 0; i < N; i++) {
+      ctx.fillStyle = launched[i] ? "#ff942e" : (secActive[Math.floor(dy[i] * SECTORS) * SECTORS + Math.floor(dx[i] * SECTORS)] ? "#e05a47" : "#7c727a");
+      ctx.fillRect(dx[i] * w - 1.5, dy[i] * h - 1.5, launched[i] ? 3.5 : 2.5, launched[i] ? 3.5 : 2.5);
+    }
+
+    // Rockets
+    for (const rk of rockets) {
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(rk.x * w, rk.y * h, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Blast rings
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i];
+      rg.life -= dt;
+      if (rg.life <= 0) { rings.splice(i, 1); continue; }
+      const u = 1 - rg.life / 0.38;
+      ctx.strokeStyle = `rgba(255, 165, 64, ${1 - u})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(rg.x * w, rg.y * h, rg.maxR * u * Math.min(w, h), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Conflict resolution sparks
+    for (let i = conflictSparks.length - 1; i >= 0; i--) {
+      const sp = conflictSparks[i];
+      sp.life -= dt;
+      if (sp.life <= 0) { conflictSparks.splice(i, 1); continue; }
+      ctx.fillStyle = `rgba(75, 232, 132, ${sp.life / 0.45})`;
+      ctx.beginPath();
+      ctx.arc(sp.x * w, sp.y * h, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player Marine
+    ctx.fillStyle = "#5ee389";
+    ctx.beginPath();
+    ctx.arc(px * w, py * h, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+
+// Active TOC highlight on scroll
+(() => {
+  const links = Array.from(document.querySelectorAll(".toc ol a"));
+  const sections = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const obs = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+      }
+    }
+  }, { rootMargin: "-15% 0px -70% 0px" });
+  sections.forEach(s => obs.observe(s));
+})();
+</script>
+</body>
+</html>
